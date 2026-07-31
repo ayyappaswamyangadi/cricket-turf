@@ -53,6 +53,17 @@ class ScoringEngine {
       engine._currentBowlerId = delivery.bowlerId;
       engine._applyRotation(delivery);
     }
+    // Mirror applyDelivery's own behavior: if the log ends exactly on a
+    // completed over, force the caller to setBowler() again before the
+    // next delivery — otherwise resuming after an app restart mid-over-
+    // break would silently let the same bowler continue past the point
+    // the umpire would normally be prompted to pick the next one.
+    if (deliveries.isNotEmpty && !engine.state.isInningsComplete) {
+      final last = deliveries.last;
+      if (last.isLegalDelivery && last.ballInOverSeq == 6) {
+        engine._currentBowlerId = null;
+      }
+    }
     return engine;
   }
 

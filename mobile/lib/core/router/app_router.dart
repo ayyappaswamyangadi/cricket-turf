@@ -7,11 +7,14 @@ import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/signup_screen.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
+import '../../features/live_scoring/presentation/screens/live_scoring_screen.dart';
+import '../../features/live_scoring/presentation/screens/toss_screen.dart';
 import '../../features/matches/presentation/screens/create_match_screen.dart';
 import '../../features/matches/presentation/screens/match_detail_screen.dart';
 import '../../features/matches/presentation/screens/matches_screen.dart';
 import '../../features/players/presentation/screens/admin_players_screen.dart';
 import '../../features/players/presentation/screens/profile_screen.dart';
+import '../../features/scoreboard/presentation/screens/scoreboard_screen.dart';
 import '../../features/statistics/presentation/screens/statistics_screen.dart';
 import '../../features/turf/presentation/screens/turf_screen.dart';
 import 'app_shell.dart';
@@ -93,6 +96,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RouteNames.adminPlayers,
         builder: (context, state) => const AdminPlayersScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.toss,
+        builder: (context, state) =>
+            TossScreen(matchId: state.pathParameters['matchId']!),
+      ),
+      GoRoute(
+        path: RouteNames.liveScoring,
+        builder: (context, state) =>
+            LiveScoringScreen(matchId: state.pathParameters['matchId']!),
+      ),
+      GoRoute(
+        path: RouteNames.scoreboard,
+        builder: (context, state) =>
+            ScoreboardScreen(matchId: state.pathParameters['matchId']!),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

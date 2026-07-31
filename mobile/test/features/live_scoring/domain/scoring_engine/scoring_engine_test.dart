@@ -3,6 +3,7 @@ import 'package:mobile/features/live_scoring/domain/scoring_engine/models/ball_e
 import 'package:mobile/features/live_scoring/domain/scoring_engine/models/ball_outcome.dart';
 import 'package:mobile/features/live_scoring/domain/scoring_engine/models/dismissal.dart';
 import 'package:mobile/features/live_scoring/domain/scoring_engine/scoring_engine.dart';
+import 'package:mobile/features/live_scoring/domain/scoring_engine/scoring_rule_violation.dart';
 
 void main() {
   group('ScoringEngine — spec example timeline', () {
@@ -114,6 +115,27 @@ void main() {
       expect(replayed.state.legalBallsBowled, engine.state.legalBallsBowled);
       expect(replayed.currentStrikerId, engine.currentStrikerId);
       expect(replayed.currentNonStrikerId, engine.currentNonStrikerId);
+    });
+
+    test('replaying a log that ends exactly on a completed over requires setBowler again', () {
+      final engine = ScoringEngine(inningsNo: 1, totalOvers: 8)
+        ..setOpeners(strikerId: 'A', nonStrikerId: 'B')
+        ..setBowler('X');
+      for (var i = 0; i < 6; i++) {
+        engine.applyDelivery(BallEvent.dot());
+      }
+      expect(engine.currentBowlerId, isNull); // live path already clears it
+
+      final replayed = ScoringEngine.replay(
+        inningsNo: 1,
+        totalOvers: 8,
+        deliveries: engine.state.deliveries,
+      );
+      expect(replayed.currentBowlerId, isNull);
+      expect(
+        () => replayed.applyDelivery(BallEvent.dot()),
+        throwsA(isA<ScoringRuleViolation>()),
+      );
     });
   });
 }
