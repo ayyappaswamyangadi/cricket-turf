@@ -24,6 +24,7 @@ interface PlayerMatchDelta {
   sixes: number;
   ducks: number;
   matchRuns: number; // used to update highestScore, not written directly
+  timesOut: number; // dismissals (excl. retired hurt) — denominator for batting average
   wickets: number;
   ballsBowled: number;
   runsConceded: number;
@@ -43,6 +44,7 @@ function emptyDelta(): PlayerMatchDelta {
     sixes: 0,
     ducks: 0,
     matchRuns: 0,
+    timesOut: 0,
     wickets: 0,
     ballsBowled: 0,
     runsConceded: 0,
@@ -133,14 +135,19 @@ export async function applyPlayerMatchStats(
     }
   }
 
-  // Ducks: dismissed for zero runs off the bat (retirement doesn't count).
+  // Ducks/timesOut: dismissed at all (retirement doesn't count as "out"
+  // for average purposes — the batter can resume in a later match, this
+  // is a friend-group scoring simplification, not a Test-match rule).
   for (const [playerId, delta] of deltas) {
-    const dismissedForZero = deliveries.some(
+    const wasDismissed = deliveries.some(
       (b) =>
         b.dismissal?.playerOutId === playerId &&
         b.dismissal.type !== "retired_hurt"
     );
-    if (dismissedForZero && delta.matchRuns === 0) delta.ducks = 1;
+    if (wasDismissed) {
+      delta.timesOut = 1;
+      if (delta.matchRuns === 0) delta.ducks = 1;
+    }
   }
 
   if (match.result?.playerOfMatchId) {
@@ -163,6 +170,8 @@ export async function applyPlayerMatchStats(
       ballsBowled: delta.ballsBowled,
       runsConceded: delta.runsConceded,
       won: delta.matchesWon === 1,
+      wasMvp: delta.playerOfMatchCount === 1,
+      timesOut: delta.timesOut,
     });
 
     const ref = db.collection("players").doc(playerId);
@@ -178,6 +187,7 @@ export async function applyPlayerMatchStats(
           fours: admin.firestore.FieldValue.increment(delta.fours),
           sixes: admin.firestore.FieldValue.increment(delta.sixes),
           ducks: admin.firestore.FieldValue.increment(delta.ducks),
+          timesOut: admin.firestore.FieldValue.increment(delta.timesOut),
           wickets: admin.firestore.FieldValue.increment(delta.wickets),
           ballsBowled: admin.firestore.FieldValue.increment(delta.ballsBowled),
           runsConceded: admin.firestore.FieldValue.increment(delta.runsConceded),
@@ -193,8 +203,9 @@ export async function applyPlayerMatchStats(
   }
   await batch.commit();
 
-  // Second pass: highestScore/strikeRate/economy need the post-increment
-  // totals, so they're recomputed from a fresh read rather than incremented.
+  // Second pass: highestScore/strikeRate/economy/average need the
+  // post-increment totals, so they're recomputed from a fresh read rather
+  // than incremented.
   await Promise.all(
     Array.from(deltas.entries()).map(async ([playerId, delta]) => {
       const ref = db.collection("players").doc(playerId);
@@ -207,8 +218,12 @@ export async function applyPlayerMatchStats(
         stats.ballsBowled > 0
           ? stats.runsConceded / (stats.ballsBowled / 6)
           : 0;
+      // Never-dismissed players show average == total runs (a common
+      // simplification, since a true "undefined" average doesn't sort
+      // meaningfully on a leaderboard).
+      const average = stats.timesOut > 0 ? stats.runs / stats.timesOut : stats.runs;
       await ref.set(
-        {stats: {highestScore, strikeRate, economy}},
+        {stats: {highestScore, strikeRate, economy, average}},
         {merge: true}
       );
     })

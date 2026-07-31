@@ -33,6 +33,8 @@ Doc ID = Firebase Auth UID.
 | `stats.fours` | number | **[Function-only]** |
 | `stats.sixes` | number | **[Function-only]** |
 | `stats.ducks` | number | **[Function-only]** |
+| `stats.timesOut` | number | **[Function-only]** dismissals excluding retired-hurt — denominator for `average` |
+| `stats.average` | number | **[Function-only]** derived = `runs/timesOut` (equals `runs` if never dismissed) |
 | `stats.highestScore` | number | **[Function-only]** |
 | `stats.wickets` | number | **[Function-only]** |
 | `stats.ballsBowled` | number | **[Function-only]** authoritative bowling-overs source |
@@ -200,6 +202,8 @@ Not one of the ten top-level collections named in the product spec — an implem
 | `runs` / `ballsFaced` / `fours` / `sixes` | number | this match only |
 | `wickets` / `ballsBowled` / `runsConceded` | number | this match only |
 | `won` | boolean | |
+| `wasMvp` | boolean | this match's `result.playerOfMatchId == playerId` |
+| `timesOut` | number | 0 or 1 — dismissed this match (excl. retired hurt) |
 
 **[Function-only, entire collection]**
 
@@ -226,20 +230,22 @@ Not one of the ten top-level collections named in the product spec — an implem
 
 ## `statistics/{docId}`
 
-Precomputed leaderboard snapshots. `docId` = period key: `"overall"`, `"2026"`, `"2026-07"`.
+Precomputed leaderboard snapshots. `docId` = period key: `"overall"`, `"2026"` (yearly), `"2026-07"` (monthly), `"2026-W31"` (weekly, ISO week).
 
 | Field | Type | Notes |
 |---|---|---|
-| `period` | `"overall" \| "yearly" \| "monthly"` | |
+| `period` | `"overall" \| "yearly" \| "monthly" \| "weekly"` | |
 | `periodKey` | string | |
 | `mostRuns` / `mostWickets` / `mostSixes` / `mostFours` | `{playerId, value}[]` (top 10 desc) | **[Function-only]** |
-| `bestStrikeRate` / `bestEconomy` | `{playerId, value}[]` | **[Function-only]** min-balls/min-overs qualifier applied server-side |
+| `mostWins` / `mostMvp` | `{playerId, value}[]` | **[Function-only]** |
+| `bestStrikeRate` / `bestEconomy` / `highestAverage` | `{playerId, value}[]` | **[Function-only]** min-balls/min-overs qualifier applied server-side (overall doc only — period docs don't have enough volume to make the qualifier meaningful, so they rank unqualified) |
+| `mostTurfPaid` / `pendingTurfAmount` | `{playerId, value}[]` | **[Function-only]** overall doc only — turf dues aren't period-scoped in a meaningful way (a payment belongs to whichever match created it, not "this week's" balance) |
 | `orangeCap` | `{playerId, runs}` | **[Function-only]** current period leader |
 | `purpleCap` | `{playerId, wickets}` | **[Function-only]** |
-| `highestTeamScore` / `lowestTeamScore` | `{matchId, teamId, runs}` | **[Function-only]** |
-| `highestSuccessfulChase` | `{matchId, runs}` | **[Function-only]** |
-| `bestBowlingFigures` | `{matchId, playerId, wickets, runs}` | **[Function-only]** |
-| `turfPaidTotal` / `turfPendingTotal` | number | **[Function-only]** |
+| `highestTeamScore` / `lowestTeamScore` | `{matchId, teamId, runs}` | **[Function-only]** overall doc only |
+| `highestSuccessfulChase` | `{matchId, runs}` | **[Function-only]** overall doc only |
+| `bestBowlingFigures` | `{matchId, playerId, wickets, runs}` | **[Function-only]** overall doc only |
+| `turfPaidTotal` / `turfPendingTotal` | number | **[Function-only]** overall doc only |
 | `computedAt` | Timestamp | |
 
 **[Function-only, entire collection]**
