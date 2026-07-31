@@ -1,0 +1,20 @@
+{
+  "name": "auth-triggers",
+  "description": "Separate Cloud Functions codebase, isolated from firebase/functions, solely because onUserCreate must use the firebase-functions v1 SDK (a plain functions.auth.user().onCreate trigger) rather than v2's identity.beforeUserCreated. v2's auth trigger is a *blocking* function, which Firebase only allows on projects upgraded to Identity Platform (GCIP) — a separate product from plain Firebase Auth. Deploying a v1 trigger from the same codebase as the v2 functions in ../functions hits a firebase-tools bug ('Cannot set CPU on the functions X because they are GCF gen 1'); a separate codebase is the officially supported way to mix generations.",
+  "engines": {
+    "node": "20"
+  },
+  "main": "lib/index.js",
+  "scripts": {
+    "build": "tsc",
+    "deploy": "firebase deploy --only functions:auth-triggers"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^6.3.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  },
+  "private": true
+}

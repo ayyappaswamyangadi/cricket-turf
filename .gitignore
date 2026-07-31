@@ -29,6 +29,9 @@ web-admin/.env.local
 firebase/functions/node_modules/
 firebase/functions/lib/
 firebase/functions/.env
+firebase/auth-triggers/node_modules/
+firebase/auth-triggers/lib/
+firebase/auth-triggers/.env
 firebase/.runtimeconfig.json
 firebase-debug.log
 firestore-debug.log
@@ -39,3 +42,4 @@ ui-debug.log
 *.log
 .vscode/
 .env
+.claude/
