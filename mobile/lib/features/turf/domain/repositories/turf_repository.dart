@@ -1,15 +1,27 @@
 import '../../../../core/utils/result.dart';
+import '../entities/payment.dart';
 import '../entities/turf_venue.dart';
 
 abstract class TurfRepository {
   Stream<List<TurfVenue>> watchTurfs();
 
-  /// Admin-only. Full rate-editing/multi-turf management UI lands in M7 —
-  /// this exists now so match creation (M4) isn't blocked on an empty
-  /// turf list for a brand-new group.
   Future<Result<String>> createTurf({
     required String name,
     String? address,
     required num ratePerHour,
+  });
+
+  /// A player's own turf payment history (paid + pending), newest first.
+  Stream<List<Payment>> watchPaymentsForPlayer(String playerId);
+
+  /// Admin-only view: every payment still pending, across all players.
+  Stream<List<Payment>> watchAllPendingPayments();
+
+  /// Admin-only: marks one payment as paid. Only `status`/`paidAt`/
+  /// `markedPaidBy` are writable per firestore.rules — `amount` can never
+  /// be changed from the client.
+  Future<Result<void>> markPaid({
+    required String paymentId,
+    required String markedPaidBy,
   });
 }

@@ -29,7 +29,12 @@ class LiveScoringScreen extends ConsumerWidget {
         title: const Text('Live scoring'),
         actions: [
           PopupMenuButton<String>(
-            onSelected: (action) => _handleMenuAction(context, ref, action),
+            onSelected: (action) => _handleMenuAction(
+              context,
+              ref,
+              action,
+              viewAsync.valueOrNull?.inningsState.inningsNo ?? 1,
+            ),
             itemBuilder: (context) => const [
               PopupMenuItem(value: 'end_innings', child: Text('End innings')),
               PopupMenuItem(value: 'end_match', child: Text('End match')),
@@ -65,6 +70,7 @@ class LiveScoringScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     String action,
+    int currentInningsNo,
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -85,14 +91,57 @@ class LiveScoringScreen extends ConsumerWidget {
     );
     if (confirmed != true) return;
 
+    // Both paths can end up completing the whole match (end_match always
+    // does; end_innings does too when we're already in innings 2) — turf
+    // cost only splits if hours are captured in that same completing
+    // write, so prompt for it whenever completion is possible.
+    final endsMatch = action == 'end_match' || currentInningsNo == 2;
+    num? turfHours;
+    if (endsMatch) {
+      if (!context.mounted) return;
+      turfHours = await _promptTurfHours(context);
+      if (turfHours == null) return; // umpire backed out
+    }
+
+    if (!context.mounted) return;
     final controller = ref.read(liveScoringControllerProvider(matchId).notifier);
     if (action == 'end_innings') {
-      await controller.endInnings();
+      await controller.endInnings(turfHoursPlayed: turfHours);
     } else {
-      await controller.endMatch();
+      await controller.endMatch(turfHoursPlayed: turfHours);
     }
     if (context.mounted) context.pop();
   }
+}
+
+/// Prompts for hours played (tap-only, 0.5h increments) so the turf cost
+/// split (Cloud Function, see firebase/functions/src/lib/turfSplit.ts) has
+/// something to divide. Returns null if the umpire cancels.
+Future<num?> _promptTurfHours(BuildContext context) {
+  return showDialog<num>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: const Text('Hours played?'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [1, 1.5, 2, 2.5, 3, 3.5, 4]
+                .map(
+                  (h) => ActionChip(
+                    label: Text('${h}h'),
+                    onPressed: () => Navigator.of(context).pop(h),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    ),
+  );
 }
 
 class _OpenersStep extends ConsumerStatefulWidget {
@@ -222,9 +271,15 @@ class _InningsCompleteStep extends ConsumerWidget {
           const SizedBox(height: 32),
           FilledButton(
             onPressed: () async {
+              num? turfHours;
+              if (isSecondInnings) {
+                turfHours = await _promptTurfHours(context);
+                if (turfHours == null) return; // umpire backed out
+              }
+              if (!context.mounted) return;
               await ref
                   .read(liveScoringControllerProvider(matchId).notifier)
-                  .endInnings();
+                  .endInnings(turfHoursPlayed: turfHours);
               // After innings 1, stay on this screen — it re-renders into
               // the openers step for innings 2. After innings 2, the match
               // is complete, so leave the scoring screen.
