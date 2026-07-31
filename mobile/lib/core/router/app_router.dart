@@ -1,6 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/domain/entities/app_role.dart';
+import '../../features/auth/presentation/providers/auth_providers.dart';
+import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/signup_screen.dart';
+import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/matches/presentation/screens/matches_screen.dart';
 import '../../features/players/presentation/screens/profile_screen.dart';
@@ -9,14 +14,69 @@ import '../../features/turf/presentation/screens/turf_screen.dart';
 import 'app_shell.dart';
 import 'route_names.dart';
 
-// TODO(M3): wire `redirect` to authStateProvider/roleProvider once auth
-// lands — unauthenticated users should be sent to RouteNames.login, and
-// RouteNames.liveScoring / adminPlayers / adminTurf / adminBets /
-// adminReports should be gated to umpire-for-this-match / admin respectively.
+const _adminOnlyRoutes = [
+  RouteNames.adminPlayers,
+  RouteNames.adminTurf,
+  RouteNames.adminBets,
+  RouteNames.adminReports,
+];
+
+/// Rebuilt whenever auth state changes (Riverpod re-invokes this provider
+/// when a watched provider's value changes), so the `redirect` closure
+/// below always sees the current sign-in/role state without needing a
+/// separate `refreshListenable` bridge — auth transitions are infrequent
+/// enough that recreating the GoRouter instance is not a performance
+/// concern for this app.
 final appRouterProvider = Provider<GoRouter>((ref) {
+  final authState = ref.watch(authStateProvider);
+  final role = ref.watch(currentRoleProvider);
+
   return GoRouter(
-    initialLocation: RouteNames.home,
+    initialLocation: RouteNames.splash,
+    redirect: (context, state) {
+      final loggingIn =
+          state.matchedLocation == RouteNames.login ||
+          state.matchedLocation == RouteNames.signup;
+
+      if (authState.isLoading) {
+        return state.matchedLocation == RouteNames.splash
+            ? null
+            : RouteNames.splash;
+      }
+
+      final isSignedIn = authState.valueOrNull != null;
+      if (!isSignedIn) {
+        return loggingIn ? null : RouteNames.login;
+      }
+      if (loggingIn || state.matchedLocation == RouteNames.splash) {
+        return RouteNames.home;
+      }
+
+      // Admin-only sections (turf rate config, bet creation, reports,
+      // player roster management) — everyone else is bounced to /home.
+      // Umpire-scoped routes (live scoring for a specific match) are
+      // gated in M5 once matches/scoring screens exist, since that check
+      // additionally needs the match's assigned umpireId, not just role.
+      if (_adminOnlyRoutes.contains(state.matchedLocation) &&
+          role != AppRole.admin) {
+        return RouteNames.home;
+      }
+
+      return null;
+    },
     routes: [
+      GoRoute(
+        path: RouteNames.splash,
+        builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.login,
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.signup,
+        builder: (context, state) => const SignupScreen(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),

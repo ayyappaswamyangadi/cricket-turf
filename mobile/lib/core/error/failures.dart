@@ -28,6 +28,10 @@ final class ScoringRuleFailure extends Failure {
   const ScoringRuleFailure(super.message);
 }
 
+final class AuthFailure extends Failure {
+  const AuthFailure(super.message);
+}
+
 final class UnknownFailure extends Failure {
   const UnknownFailure([super.message = 'Something went wrong']);
 }
