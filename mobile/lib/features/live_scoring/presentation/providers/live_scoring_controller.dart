@@ -125,11 +125,11 @@ class LiveScoringController extends FamilyAsyncNotifier<LiveScoringViewState, St
   /// puts the match in `innings_break` until the umpire picks the new
   /// openers/bowler (see [setBowler]'s auto-resume-to-live). For innings
   /// 2, completes the match — triggering `onMatchWrite`'s `completeMatch`
-  /// server-side (stats/turf/bets/notifications). [turfHoursPlayed] is
-  /// only used (and required by the UI) when this ends the whole match —
-  /// see [LiveScoringRemoteDatasource.completeMatch]'s doc for why it
-  /// must be set in this same call.
-  Future<void> endInnings({num? turfHoursPlayed}) async {
+  /// server-side (stats/turf/bets/notifications). [turfHoursPlayed] and
+  /// [mvpPlayerId] are only used (and required by the UI) when this ends
+  /// the whole match — see [LiveScoringRemoteDatasource.completeMatch]'s
+  /// doc for why they must be set in this same call.
+  Future<void> endInnings({num? turfHoursPlayed, String? mvpPlayerId}) async {
     final current = state.requireValue;
     final datasource = ref.read(liveScoringDatasourceProvider);
     await datasource.completeInnings(_inningsId);
@@ -159,7 +159,11 @@ class LiveScoringController extends FamilyAsyncNotifier<LiveScoringViewState, St
       // and re-enters the openers step.
       ref.invalidateSelf();
     } else {
-      await datasource.completeMatch(current.matchId, turfHoursPlayed: turfHoursPlayed);
+      await datasource.completeMatch(
+        current.matchId,
+        turfHoursPlayed: turfHoursPlayed,
+        mvpPlayerId: mvpPlayerId,
+      );
     }
   }
 

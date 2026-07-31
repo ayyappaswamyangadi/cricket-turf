@@ -11,6 +11,7 @@ import '../../domain/scoring_engine/scoring_rule_violation.dart';
 import '../providers/live_scoring_controller.dart';
 import '../providers/live_scoring_view_state.dart';
 import '../widgets/current_over_strip.dart';
+import '../widgets/mvp_dialog.dart';
 import '../widgets/outcome_button_grid.dart';
 import '../widgets/wicket_dialog.dart';
 
@@ -272,14 +273,27 @@ class _InningsCompleteStep extends ConsumerWidget {
           FilledButton(
             onPressed: () async {
               num? turfHours;
+              String? mvpPlayerId;
               if (isSecondInnings) {
+                final playersAsync = ref.read(activePlayersProvider);
+                final players = playersAsync.valueOrNull ?? const [];
+                final matchPlayerIds = {
+                  ...view.battingPlayerIds,
+                  ...view.bowlingPlayerIds,
+                };
+                final matchPlayers =
+                    players.where((p) => matchPlayerIds.contains(p.id)).toList();
+                final mvp = await showMvpDialog(context, matchPlayers);
+                mvpPlayerId = mvp?.id;
+
+                if (!context.mounted) return;
                 turfHours = await _promptTurfHours(context);
                 if (turfHours == null) return; // umpire backed out
               }
               if (!context.mounted) return;
               await ref
                   .read(liveScoringControllerProvider(matchId).notifier)
-                  .endInnings(turfHoursPlayed: turfHours);
+                  .endInnings(turfHoursPlayed: turfHours, mvpPlayerId: mvpPlayerId);
               // After innings 1, stay on this screen — it re-renders into
               // the openers step for innings 2. After innings 2, the match
               // is complete, so leave the scoring screen.

@@ -91,6 +91,7 @@ Match-scoped roster (Team A / Team B for one specific match, not a persistent cl
 | `result.playerOfMatchId` | string \| null | **[Function-only]** |
 | `turfHoursPlayed` | number \| null | admin-entered on match close |
 | `turfCostTotal` | number \| null | **[Function-only]** = `turfHoursPlayed * turf.ratePerHour` |
+| `pendingMvpPlayerId` | string \| null | umpire-entered on match close, in the same write as `status: 'completed'`. Transient — `completeMatch` reads it once to populate `result.playerOfMatchId` and increment that player's `stats.playerOfMatchCount`. Never written directly to `result` itself, since a partial `result` write before the Function computes winner/margin would make `result` non-null and skip that computation (see `firebase/functions/src/lib/matchCompletion.ts`'s `MatchDoc` doc comment). |
 | `createdAt` | Timestamp | |
 | `createdBy` | string | admin uid |
 

@@ -134,17 +134,23 @@ class LiveScoringRemoteDatasource {
 
   /// Setting status to `completed` triggers `onMatchWrite` ->
   /// `completeMatch` server-side (stats/turf/bets/notifications). Turf
-  /// cost is only split if `turfHoursPlayed` is already present on the
-  /// match doc AT THE MOMENT this transition fires — the server-side
-  /// trigger reads the doc once, on this exact write, and never again —
-  /// so [turfHoursPlayed] must be set in this same update, not
-  /// afterwards. See firebase/functions/src/triggers/onMatchWrite.ts and
-  /// src/lib/turfSplit.ts.
-  Future<void> completeMatch(String matchId, {num? turfHoursPlayed}) async {
+  /// cost and MVP player-of-match-count are only applied if
+  /// [turfHoursPlayed]/[mvpPlayerId] are already present on the match doc
+  /// AT THE MOMENT this transition fires — the server-side trigger reads
+  /// the doc once, on this exact write, and never again — so both must be
+  /// set in this same update, not afterwards. See
+  /// firebase/functions/src/triggers/onMatchWrite.ts and
+  /// src/lib/turfSplit.ts / matchCompletion.ts.
+  Future<void> completeMatch(
+    String matchId, {
+    num? turfHoursPlayed,
+    String? mvpPlayerId,
+  }) async {
     try {
       await _matches.doc(matchId).update({
         'status': 'completed',
         'turfHoursPlayed': ?turfHoursPlayed,
+        'pendingMvpPlayerId': ?mvpPlayerId,
       });
     } on FirebaseException catch (e) {
       throw ServerException(e.message ?? 'Failed to end match.');

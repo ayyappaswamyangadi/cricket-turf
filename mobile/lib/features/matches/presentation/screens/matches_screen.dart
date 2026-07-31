@@ -12,16 +12,67 @@ import '../../domain/entities/match.dart';
 import '../../domain/entities/match_status.dart';
 import '../providers/match_providers.dart';
 
-class MatchesScreen extends ConsumerWidget {
+class MatchesScreen extends ConsumerStatefulWidget {
   const MatchesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MatchesScreen> createState() => _MatchesScreenState();
+}
+
+class _MatchesScreenState extends ConsumerState<MatchesScreen> {
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Match> _filtered(List<Match> matches) {
+    if (_query.isEmpty) return matches;
+    final q = _query.toLowerCase();
+    return matches
+        .where(
+          (m) => m.name.toLowerCase().contains(q) || m.venue.toLowerCase().contains(q),
+        )
+        .toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final matchesAsync = ref.watch(allMatchesProvider);
     final isAdmin = ref.watch(currentRoleProvider) == AppRole.admin;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Matches')),
+      appBar: AppBar(
+        title: const Text('Matches'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(56),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Search by match name or venue',
+                prefixIcon: const Icon(Icons.search),
+                isDense: true,
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+              ),
+              onChanged: (value) => setState(() => _query = value),
+            ),
+          ),
+        ),
+      ),
       floatingActionButton: isAdmin
           ? FloatingActionButton.extended(
               onPressed: () => context.push(RouteNames.createMatch),
@@ -32,12 +83,15 @@ class MatchesScreen extends ConsumerWidget {
       body: matchesAsync.when(
         loading: () => const LoadingOverlay(),
         error: (e, _) => ErrorState(message: '$e'),
-        data: (matches) {
+        data: (allMatches) {
+          final matches = _filtered(allMatches);
           if (matches.isEmpty) {
             return EmptyState(
-              message: isAdmin
-                  ? 'No matches yet — create the first one.'
-                  : 'No matches yet.',
+              message: _query.isNotEmpty
+                  ? 'No matches found for "$_query".'
+                  : isAdmin
+                      ? 'No matches yet — create the first one.'
+                      : 'No matches yet.',
               icon: Icons.sports_cricket_outlined,
             );
           }

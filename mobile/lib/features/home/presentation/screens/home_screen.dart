@@ -33,6 +33,7 @@ class HomeScreen extends ConsumerWidget {
         title: const Text('Cricket Turf Manager'),
         actions: [
           IconButton(
+            tooltip: 'Notifications',
             icon: Badge(
               isLabelVisible: notificationCount > 0,
               label: Text('$notificationCount'),

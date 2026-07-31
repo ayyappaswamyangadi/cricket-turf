@@ -23,6 +23,14 @@ interface MatchDoc {
     playerOfMatchId: string | null;
   } | null;
   turfHoursPlayed: number | null;
+  /** Set by the client (live_scoring_screen's MVP-selection step) in the
+   * same write that transitions status to `completed` — see
+   * mobile/lib/features/live_scoring/data/datasources/live_scoring_remote_datasource.dart's
+   * `completeMatch`. Not written directly to `result.playerOfMatchId`
+   * from the client because `result` must stay null/absent until this
+   * function computes winnerTeamId/margin below — an early partial write
+   * to `result` would make it non-null and short-circuit that computation. */
+  pendingMvpPlayerId?: string | null;
 }
 
 /**
@@ -50,7 +58,7 @@ export async function completeMatch(
 
   let result = match.result;
   if (!result && innings1 && innings2) {
-    result = computeResult(innings1, innings2);
+    result = computeResult(innings1, innings2, match.pendingMvpPlayerId ?? null);
     await matchRef.set({result}, {merge: true});
   }
 
@@ -94,14 +102,15 @@ export async function completeMatch(
 
 function computeResult(
   innings1: FirebaseFirestore.DocumentData,
-  innings2: FirebaseFirestore.DocumentData
+  innings2: FirebaseFirestore.DocumentData,
+  mvpPlayerId: string | null
 ): {winnerTeamId: string | null; margin: string; playerOfMatchId: string | null} {
   if (innings2.runs > innings1.runs) {
     const wicketsLeft = 10 - innings2.wickets;
     return {
       winnerTeamId: innings2.battingTeamId,
       margin: `won by ${wicketsLeft} wicket${wicketsLeft === 1 ? "" : "s"}`,
-      playerOfMatchId: null, // set manually by admin via MVP-selection UI (M13)
+      playerOfMatchId: mvpPlayerId,
     };
   }
   if (innings1.runs > innings2.runs) {
@@ -109,10 +118,10 @@ function computeResult(
     return {
       winnerTeamId: innings1.battingTeamId,
       margin: `won by ${runMargin} run${runMargin === 1 ? "" : "s"}`,
-      playerOfMatchId: null,
+      playerOfMatchId: mvpPlayerId,
     };
   }
-  return {winnerTeamId: null, margin: "Match tied", playerOfMatchId: null};
+  return {winnerTeamId: null, margin: "Match tied", playerOfMatchId: mvpPlayerId};
 }
 
 async function recordMatchHighsAndLows(
