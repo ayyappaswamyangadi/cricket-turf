@@ -7,7 +7,10 @@ import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/signup_screen.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
+import '../../features/matches/presentation/screens/create_match_screen.dart';
+import '../../features/matches/presentation/screens/match_detail_screen.dart';
 import '../../features/matches/presentation/screens/matches_screen.dart';
+import '../../features/players/presentation/screens/admin_players_screen.dart';
 import '../../features/players/presentation/screens/profile_screen.dart';
 import '../../features/statistics/presentation/screens/statistics_screen.dart';
 import '../../features/turf/presentation/screens/turf_screen.dart';
@@ -15,6 +18,7 @@ import 'app_shell.dart';
 import 'route_names.dart';
 
 const _adminOnlyRoutes = [
+  RouteNames.createMatch,
   RouteNames.adminPlayers,
   RouteNames.adminTurf,
   RouteNames.adminBets,
@@ -76,6 +80,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RouteNames.signup,
         builder: (context, state) => const SignupScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.createMatch,
+        builder: (context, state) => const CreateMatchScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.matchDetail,
+        builder: (context, state) =>
+            MatchDetailScreen(matchId: state.pathParameters['matchId']!),
+      ),
+      GoRoute(
+        path: RouteNames.adminPlayers,
+        builder: (context, state) => const AdminPlayersScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

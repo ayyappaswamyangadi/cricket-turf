@@ -38,7 +38,7 @@ service cloud.firestore {
       allow update: if isAdmin() || (
         isSignedIn() && request.auth.uid == playerId &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['name', 'nickname', 'photoUrl', 'fcmTokens'])
+          .hasOnly(['name', 'nickname', 'photoUrl', 'mobileNumber', 'fcmTokens'])
       );
     }
 

@@ -1,0 +1,60 @@
+import 'package:meta/meta.dart';
+
+import '../../../auth/domain/entities/app_role.dart';
+import 'player_stats.dart';
+import 'player_turf_summary.dart';
+
+/// Mirrors `players/{playerId}` — see shared/firestore-schema.md. `role` is
+/// display/query convenience only, copied from the Auth custom claim by
+/// Cloud Functions; never used for authorization decisions here.
+@immutable
+class Player {
+  const Player({
+    required this.id,
+    required this.name,
+    required this.nickname,
+    required this.mobileNumber,
+    required this.role,
+    required this.isActive,
+    this.photoUrl,
+    this.stats = const PlayerStats(),
+    this.turf = const PlayerTurfSummary(),
+  });
+
+  final String id;
+  final String name;
+  final String nickname;
+  final String mobileNumber;
+  final String? photoUrl;
+  final AppRole role;
+  final bool isActive;
+  final PlayerStats stats;
+  final PlayerTurfSummary turf;
+
+  String get displayName => nickname.isNotEmpty ? nickname : name;
+
+  factory Player.fromMap(String id, Map<String, dynamic> map) {
+    return Player(
+      id: id,
+      name: map['name'] as String? ?? '',
+      nickname: map['nickname'] as String? ?? '',
+      mobileNumber: map['mobileNumber'] as String? ?? '',
+      photoUrl: map['photoUrl'] as String?,
+      role: AppRole.fromClaim(map['role']),
+      isActive: map['isActive'] as bool? ?? true,
+      stats: PlayerStats.fromMap(map['stats'] as Map<String, dynamic>?),
+      turf: PlayerTurfSummary.fromMap(map['turf'] as Map<String, dynamic>?),
+    );
+  }
+
+  /// Only the self-serve fields a player (or admin) may write directly —
+  /// stats/turf are Cloud-Functions-only per firestore.rules.
+  Map<String, dynamic> toProfileUpdateMap() {
+    return {
+      'name': name,
+      'nickname': nickname,
+      'photoUrl': photoUrl,
+      'mobileNumber': mobileNumber,
+    };
+  }
+}

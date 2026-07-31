@@ -49,6 +49,7 @@ dependencies:
   flutter_riverpod: ^2.6.1
   riverpod_annotation: ^2.6.1
   meta: ^1.18.0
+  cloud_functions: ^6.3.5
 
 dev_dependencies:
   flutter_test:

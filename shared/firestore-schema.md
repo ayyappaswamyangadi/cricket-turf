@@ -46,7 +46,7 @@ Doc ID = Firebase Auth UID.
 | `turf.pendingAmount` | number | **[Function-only]** = `totalDue - totalPaid` |
 | `fcmTokens` | string[] | **[client-write: self]** appended on login, pruned by Function on invalid-token send errors |
 
-Self-editable fields (client-write by the player themselves): `name`, `nickname`, `photoUrl`, `fcmTokens`. Everything else admin- or Function-only.
+Self-editable fields (client-write by the player themselves): `name`, `nickname`, `photoUrl`, `mobileNumber`, `fcmTokens`. Everything else admin- or Function-only.
 
 ---
 

@@ -10,6 +10,7 @@ class RouteNames {
 
   static const String home = '/home';
   static const String matches = '/matches';
+  static const String createMatch = '/matches/new';
   static const String matchDetail = '/matches/:matchId';
   static const String statistics = '/statistics';
   static const String turf = '/turf';
