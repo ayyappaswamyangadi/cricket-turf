@@ -6,6 +6,7 @@ import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/signup_screen.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
+import '../../features/betting/presentation/screens/betting_history_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/live_scoring/presentation/screens/live_scoring_screen.dart';
 import '../../features/live_scoring/presentation/screens/toss_screen.dart';
@@ -111,6 +112,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: RouteNames.scoreboard,
         builder: (context, state) =>
             ScoreboardScreen(matchId: state.pathParameters['matchId']!),
+      ),
+      GoRoute(
+        path: RouteNames.betting,
+        builder: (context, state) => const BettingHistoryScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

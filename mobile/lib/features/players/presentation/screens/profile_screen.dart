@@ -10,9 +10,7 @@ import '../../domain/entities/player.dart';
 import '../providers/player_providers.dart';
 
 /// The signed-in player's own profile: name, nickname, mobile, career
-/// stats, turf dues (full turf/betting history views land in M7/M8 as
-/// those features are built — this screen shows the summary numbers
-/// already available on the player doc).
+/// stats, turf dues summary, and a link to full betting history.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -47,6 +45,14 @@ class ProfileScreen extends ConsumerWidget {
               _StatsSummary(player: player),
               const SizedBox(height: 24),
               _TurfSummary(player: player),
+              const SizedBox(height: 24),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.casino_outlined),
+                title: const Text('Betting history'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push(RouteNames.betting),
+              ),
               if (role == AppRole.admin) ...[
                 const SizedBox(height: 24),
                 Text('Admin', style: Theme.of(context).textTheme.titleMedium),

@@ -7,6 +7,10 @@ import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/loading_overlay.dart';
 import '../../../auth/domain/entities/app_role.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../betting/presentation/providers/bet_providers.dart';
+import '../../../betting/presentation/widgets/bet_status_card.dart';
+import '../../../betting/presentation/widgets/create_bet_dialog.dart';
+import '../../../players/presentation/providers/player_providers.dart';
 import '../../../teams/presentation/providers/team_providers.dart';
 import '../../domain/entities/match_status.dart';
 import '../providers/match_providers.dart';
@@ -96,6 +100,14 @@ class MatchDetailScreen extends ConsumerWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ],
+              const SizedBox(height: 24),
+              _BetSection(
+                matchId: match.id,
+                playerIds: match.playerIds,
+                isAdmin: authUser?.role == AppRole.admin,
+                teamAName: teamA.valueOrNull?.name ?? 'Team A',
+                teamBName: teamB.valueOrNull?.name ?? 'Team B',
+              ),
             ],
           );
         },
@@ -123,6 +135,66 @@ class _TeamCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _BetSection extends ConsumerWidget {
+  const _BetSection({
+    required this.matchId,
+    required this.playerIds,
+    required this.isAdmin,
+    required this.teamAName,
+    required this.teamBName,
+  });
+
+  final String matchId;
+  final List<String> playerIds;
+  final bool isAdmin;
+  final String teamAName;
+  final String teamBName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final betAsync = ref.watch(betForMatchProvider(matchId));
+    final playersAsync = ref.watch(activePlayersProvider);
+
+    return betAsync.when(
+      loading: () => const SizedBox.shrink(),
+      error: (e, _) => const SizedBox.shrink(),
+      data: (bet) {
+        if (bet == null) {
+          if (!isAdmin) return const SizedBox.shrink();
+          return playersAsync.when(
+            loading: () => const SizedBox.shrink(),
+            error: (e, _) => const SizedBox.shrink(),
+            data: (players) {
+              final matchPlayers =
+                  players.where((p) => playerIds.contains(p.id)).toList();
+              return OutlinedButton.icon(
+                onPressed: () => showCreateBetDialog(
+                  context,
+                  ref,
+                  matchId: matchId,
+                  matchPlayers: matchPlayers,
+                  teamAName: teamAName,
+                  teamBName: teamBName,
+                ),
+                icon: const Icon(Icons.casino_outlined),
+                label: const Text('Create bet'),
+              );
+            },
+          );
+        }
+        return playersAsync.when(
+          loading: () => const SizedBox.shrink(),
+          error: (e, _) => const SizedBox.shrink(),
+          data: (players) {
+            final byId = {for (final p in players) p.id: p};
+            return BetStatusCard(bet: bet, playersById: byId);
+          },
+        );
+      },
     );
   }
 }

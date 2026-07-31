@@ -212,6 +212,7 @@ Not one of the ten top-level collections named in the product spec — an implem
 | `matchId` | string | |
 | `amountPerPlayer` | number | stake each participant puts in |
 | `participants[]` | `{ playerId, teamPicked: "A"\|"B" }` | |
+| `participantIds[]` | string[] | denormalized copy of `participants[].playerId`, written alongside `participants` at creation time — exists solely so a player's own device can query "bets I'm part of" via `array-contains`, since Firestore can't query inside an array of maps |
 | `status` | `"open" \| "settled"` | |
 | `settlement.winningTeamId` | string | **[Function-only]** |
 | `settlement.winners` / `.losers` | string[] (playerIds) | **[Function-only]** |
