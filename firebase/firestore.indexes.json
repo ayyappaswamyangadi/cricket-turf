@@ -1,0 +1,55 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "balls",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "inningsId", "order": "ASCENDING" },
+        { "fieldPath": "displaySequence", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "balls",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "inningsId", "order": "ASCENDING" },
+        { "fieldPath": "overNumber", "order": "ASCENDING" },
+        { "fieldPath": "ballInOverSeq", "order": "ASCENDING" },
+        { "fieldPath": "rebowlSeq", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "matches",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "date", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "payments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "playerId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "payments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "playerId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "bets",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "matchId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

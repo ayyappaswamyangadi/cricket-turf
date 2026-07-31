@@ -1,0 +1,26 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.role == 'admin';
+    }
+
+    // Player profile photos: anyone signed in can view (transparency within
+    // the friend group), only the player themselves or an admin can upload,
+    // and only images under 5MB.
+    match /players/{playerId}/{fileName} {
+      allow read: if isSignedIn();
+      // Multiple `allow write` blocks are OR'd in Storage rules, so all
+      // conditions (ownership-or-admin AND size/type) must live in one rule.
+      allow write: if ((isSignedIn() && request.auth.uid == playerId) || isAdmin()) &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+    }
+  }
+}

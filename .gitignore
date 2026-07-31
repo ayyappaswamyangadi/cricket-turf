@@ -1,0 +1,41 @@
+# --- Flutter / Dart ---
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/.pub-cache/
+mobile/.pub/
+mobile/build/
+mobile/**/android/local.properties
+mobile/**/android/.gradle/
+mobile/**/android/app/google-services.json
+mobile/**/ios/Flutter/Generated.xcconfig
+mobile/**/ios/Flutter/flutter_export_environment.sh
+mobile/**/ios/Runner/GoogleService-Info.plist
+mobile/**/ios/Pods/
+mobile/**/*.g.dart
+mobile/**/*.freezed.dart
+mobile/lib/firebase_options.dart
+mobile/.idea/
+*.iml
+
+# --- Node / React (web-admin) ---
+web-admin/node_modules/
+web-admin/dist/
+web-admin/.env
+web-admin/.env.local
+
+# --- Firebase Functions ---
+firebase/functions/node_modules/
+firebase/functions/lib/
+firebase/functions/.env
+firebase/.runtimeconfig.json
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# --- General ---
+.DS_Store
+*.log
+.vscode/
+.env

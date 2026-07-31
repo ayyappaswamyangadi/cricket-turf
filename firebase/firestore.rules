@@ -1,0 +1,98 @@
+rules_version = '2';
+
+// See shared/firestore-schema.md for the full field-level schema and the
+// rationale behind this authorization model. Summary: role comes ONLY from
+// the Firebase Auth custom claim (never a client-writable field); players
+// read almost everything but write almost nothing; the umpire gets scoped
+// write access to the match they're currently assigned to; admin has broad
+// config/roster write access; anything touching money or derived aggregates
+// (payments, bets.settlement, statistics, notifications, players.stats /
+// players.turf) is written ONLY by Cloud Functions via the Admin SDK, which
+// bypasses these rules entirely — so `allow write: if false` here just means
+// "no client may write this directly."
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return request.auth.token.role;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && role() == 'admin';
+    }
+
+    function isUmpireForMatch(matchId) {
+      return isSignedIn() && role() == 'umpire' &&
+        get(/databases/$(database)/documents/matches/$(matchId)).data.umpireId == request.auth.uid;
+    }
+
+    match /players/{playerId} {
+      allow read: if isSignedIn();
+      allow create, delete: if isAdmin();
+      // Self-serve profile edits are limited to display fields; stats/turf
+      // are Cloud-Functions-only writes (Admin SDK bypasses rules).
+      allow update: if isAdmin() || (
+        isSignedIn() && request.auth.uid == playerId &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'nickname', 'photoUrl', 'fcmTokens'])
+      );
+    }
+
+    match /teams/{teamId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /matches/{matchId} {
+      allow read: if isSignedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || isUmpireForMatch(matchId);
+    }
+
+    match /innings/{inningsId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isUmpireForMatch(resource.data.matchId);
+    }
+
+    match /balls/{ballId} {
+      allow read: if isSignedIn();
+      // Create-only in practice — no edits once an over completes.
+      allow create: if isAdmin() || isUmpireForMatch(request.resource.data.matchId);
+      allow update: if isAdmin() || isUmpireForMatch(resource.data.matchId);
+      allow delete: if isAdmin();
+    }
+
+    match /turf/{turfId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isSignedIn();
+      // Admin may only mark paid/unpaid — never change the amount.
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'paidAt', 'markedPaidBy']);
+      allow create, delete: if false; // Cloud Functions only
+    }
+
+    match /bets/{betId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin();
+    }
+
+    match /statistics/{docId} {
+      allow read: if isSignedIn();
+      allow write: if false; // Cloud Functions only
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn();
+      allow write: if false; // Cloud Functions only
+    }
+  }
+}
