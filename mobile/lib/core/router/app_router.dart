@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -13,6 +14,7 @@ import '../../features/live_scoring/presentation/screens/toss_screen.dart';
 import '../../features/matches/presentation/screens/create_match_screen.dart';
 import '../../features/matches/presentation/screens/match_detail_screen.dart';
 import '../../features/matches/presentation/screens/matches_screen.dart';
+import '../../features/notifications/presentation/screens/notifications_screen.dart';
 import '../../features/players/presentation/screens/admin_players_screen.dart';
 import '../../features/players/presentation/screens/profile_screen.dart';
 import '../../features/scoreboard/presentation/screens/scoreboard_screen.dart';
@@ -29,6 +31,12 @@ const _adminOnlyRoutes = [
   RouteNames.adminReports,
 ];
 
+/// Reused across GoRouter recreations (see [appRouterProvider]'s doc) so
+/// notification-tap deep-linking (FcmClient._handleTap) always has a
+/// stable BuildContext to navigate from, independent of auth-driven
+/// router rebuilds.
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
 /// Rebuilt whenever auth state changes (Riverpod re-invokes this provider
 /// when a watched provider's value changes), so the `redirect` closure
 /// below always sees the current sign-in/role state without needing a
@@ -40,6 +48,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   final role = ref.watch(currentRoleProvider);
 
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: RouteNames.splash,
     redirect: (context, state) {
       final loggingIn =
@@ -116,6 +125,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RouteNames.betting,
         builder: (context, state) => const BettingHistoryScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.notifications,
+        builder: (context, state) => const NotificationsScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

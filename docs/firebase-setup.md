@@ -26,7 +26,13 @@ These steps must be done by you in the Firebase Console / CLI with your own Goog
 
 ## 5. Cloud Messaging (FCM)
 
-No separate "enable" step for Android — it's on by default once you register an Android app (step 6). iOS push additionally requires an Apple Developer Program account and an APNs key/certificate uploaded under Project Settings → Cloud Messaging → Apple app configuration — defer this until you're ready to test push on iOS.
+No separate "enable" step for Android — it's on by default once you register an Android app (step 6). The app already requests notification permission and registers device tokens on sign-in (`mobile/lib/features/notifications/data/fcm_client.dart`), and `mobile/ios/Runner/Info.plist` already declares the `remote-notification` background mode.
+
+iOS push additionally requires, once you're ready to test it:
+1. An Apple Developer Program account and an APNs key/certificate uploaded under Project Settings → Cloud Messaging → Apple app configuration.
+2. Opening `mobile/ios/Runner.xcworkspace` in Xcode and adding the **Push Notifications** capability (Signing & Capabilities tab) — this is the one piece we can't generate from a text editor, since it writes the `aps-environment` entitlement and re-signs the project file in a way that needs Xcode itself.
+
+Both can be deferred — Android push and the in-app notification inbox work without them.
 
 ## 6. Register your apps & get config files
 
