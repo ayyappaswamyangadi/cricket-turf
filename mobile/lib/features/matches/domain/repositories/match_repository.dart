@@ -20,4 +20,19 @@ abstract class MatchRepository {
     required String decision,
     required String battingFirstTeamId,
   });
+
+  /// Admin-only cleanup — see MatchRemoteDatasource.deleteMatch for what
+  /// gets removed and reversed (career stats, leaderboards, turf dues)
+  /// alongside the match doc itself.
+  Future<Result<void>> deleteMatch({required String matchId});
+
+  /// Current umpire (or admin) hands scoring permission to someone else
+  /// on the match, or (isInitial: true) the very first umpire is picked
+  /// at the openers step — see MatchRemoteDatasource.transferUmpire.
+  Future<Result<void>> transferUmpire({
+    required String matchId,
+    required String newUmpireId,
+    required String transferredBy,
+    bool isInitial = false,
+  });
 }

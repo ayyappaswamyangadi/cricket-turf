@@ -14,3 +14,13 @@ class CacheException implements Exception {
 
   final String message;
 }
+
+/// Thrown by [PlayerRemoteDatasource.claimUsername] specifically when the
+/// requested username is already reserved — a distinct type so the
+/// repository/UI can branch on it (offer suggestions) rather than showing
+/// a generic error.
+class UsernameTakenException extends ServerException {
+  const UsernameTakenException(this.username) : super('Username already taken.');
+
+  final String username;
+}

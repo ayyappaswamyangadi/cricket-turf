@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/firestore_paths.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../live_scoring/domain/scoring_engine/models/recorded_delivery.dart';
 import '../../../live_scoring/presentation/providers/live_scoring_controller.dart';
 import '../../domain/entities/innings_summary.dart';
@@ -15,6 +16,7 @@ final inningsSummaryProvider = StreamProvider.family<InningsSummary?, String>((
   ref,
   inningsId,
 ) {
+  if (!ref.watch(isSignedInProvider)) return Stream.value(null);
   return FirebaseFirestore.instance
       .collection(FirestorePaths.innings)
       .doc(inningsId)
@@ -28,6 +30,7 @@ final inningsSummaryProvider = StreamProvider.family<InningsSummary?, String>((
 /// can read `balls` per firestore.rules.
 final inningsDeliveriesProvider =
     StreamProvider.family<List<RecordedDelivery>, String>((ref, inningsId) {
+      if (!ref.watch(isSignedInProvider)) return Stream.value(const []);
       return ref
           .watch(liveScoringDatasourceProvider)
           .watchDeliveries(inningsId);

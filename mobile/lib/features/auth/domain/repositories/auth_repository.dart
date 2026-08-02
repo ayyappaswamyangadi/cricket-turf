@@ -22,4 +22,25 @@ abstract class AuthRepository {
   });
 
   Future<void> signOut();
+
+  /// Emails a 6-digit sign-in code to an existing account. Alternative
+  /// to password sign-in, not a signup path — errors if no account
+  /// exists for [email].
+  Future<Result<void>> requestOtp(String email);
+
+  /// Verifies a code from [requestOtp] and, if correct, signs in.
+  Future<Result<AppUser>> verifyOtpAndSignIn({
+    required String email,
+    required String code,
+  });
+
+  /// Re-sends the verification email to the signed-in user.
+  Future<Result<void>> resendVerificationEmail();
+
+  /// Refreshes the signed-in user's cached auth state (notably
+  /// `emailVerified`) from the server and returns the fresh value
+  /// directly — see FirebaseAuthDatasource.reloadCurrentUser's doc for
+  /// why callers needing the up-to-date value right away should use
+  /// this return value rather than re-reading [authStateChanges].
+  Future<AppUser?> reloadUser();
 }

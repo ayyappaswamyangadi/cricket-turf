@@ -11,3 +11,7 @@ export {onPaymentWrite} from "./triggers/onPaymentWrite";
 export {generateReport} from "./callable/generateReport";
 export {settleBet} from "./callable/settleBet";
 export {setUserRole} from "./callable/setUserRole";
+export {deleteUserAccount} from "./callable/deleteUserAccount";
+export {deleteMatch} from "./callable/deleteMatch";
+export {requestOtp} from "./callable/requestOtp";
+export {verifyOtp} from "./callable/verifyOtp";

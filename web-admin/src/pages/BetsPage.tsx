@@ -4,6 +4,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TableRow,
   Typography,
@@ -26,35 +27,37 @@ export default function BetsPage() {
         Bets are created from the match detail screen on mobile; settlement
         is computed automatically when the match completes.
       </Typography>
-      <Table size="small">
-        <TableHead>
-          <TableRow>
-            <TableCell>Match</TableCell>
-            <TableCell>Amount/player</TableCell>
-            <TableCell>Participants</TableCell>
-            <TableCell>Status</TableCell>
-            <TableCell>Winner</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {!loading &&
-            bets.map((b) => (
-              <TableRow key={b.id}>
-                <TableCell>{matchName(b.matchId)}</TableCell>
-                <TableCell>₹{b.amountPerPlayer}</TableCell>
-                <TableCell>{b.participants.length}</TableCell>
-                <TableCell>
-                  <Chip
-                    label={b.status}
-                    color={b.status === "settled" ? "success" : "warning"}
-                    size="small"
-                  />
-                </TableCell>
-                <TableCell>{b.settlement?.winningTeamId ?? "—"}</TableCell>
-              </TableRow>
-            ))}
-        </TableBody>
-      </Table>
+      <TableContainer>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Match</TableCell>
+              <TableCell>Amount/player</TableCell>
+              <TableCell>Participants</TableCell>
+              <TableCell>Status</TableCell>
+              <TableCell>Winner</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {!loading &&
+              bets.map((b) => (
+                <TableRow key={b.id}>
+                  <TableCell>{matchName(b.matchId)}</TableCell>
+                  <TableCell>₹{b.amountPerPlayer}</TableCell>
+                  <TableCell>{b.participants.length}</TableCell>
+                  <TableCell>
+                    <Chip
+                      label={b.status}
+                      color={b.status === "settled" ? "success" : "warning"}
+                      size="small"
+                    />
+                  </TableCell>
+                  <TableCell>{b.settlement?.winningTeamId ?? "—"}</TableCell>
+                </TableRow>
+              ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
     </Box>
   );
 }

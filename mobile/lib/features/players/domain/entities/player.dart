@@ -19,6 +19,7 @@ class Player {
     this.photoUrl,
     this.stats = const PlayerStats(),
     this.turf = const PlayerTurfSummary(),
+    this.isGuest = false,
   });
 
   final String id;
@@ -30,6 +31,15 @@ class Player {
   final bool isActive;
   final PlayerStats stats;
   final PlayerTurfSummary turf;
+
+  /// True only for players added via the admin/create-match "Add player"
+  /// flow (PlayerRemoteDatasource.createPlayer) — no Firebase Auth
+  /// account, so no one can ever sign in as this player's id. Defaults
+  /// false so every pre-existing (real, signed-up) player doc — created
+  /// before this field existed — is correctly treated as having an
+  /// account, no backfill required. Used to keep guest players out of
+  /// pools where an actual login is required, e.g. umpire assignment.
+  final bool isGuest;
 
   String get displayName => nickname.isNotEmpty ? nickname : name;
 
@@ -44,6 +54,7 @@ class Player {
       isActive: map['isActive'] as bool? ?? true,
       stats: PlayerStats.fromMap(map['stats'] as Map<String, dynamic>?),
       turf: PlayerTurfSummary.fromMap(map['turf'] as Map<String, dynamic>?),
+      isGuest: map['isGuest'] as bool? ?? false,
     );
   }
 

@@ -12,6 +12,7 @@ final betRepositoryProvider = Provider<BetRepository>((ref) {
 });
 
 final betForMatchProvider = StreamProvider.family<Bet?, String>((ref, matchId) {
+  if (!ref.watch(isSignedInProvider)) return Stream.value(null);
   return ref.watch(betRepositoryProvider).watchBetForMatch(matchId);
 });
 

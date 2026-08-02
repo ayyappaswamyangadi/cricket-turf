@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/firestore_paths.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../domain/entities/statistics_snapshot.dart';
 import '../../domain/period_key.dart';
 
@@ -14,6 +15,9 @@ final statisticsProvider = StreamProvider.family<StatisticsSnapshot, String>((
   ref,
   periodKey,
 ) {
+  if (!ref.watch(isSignedInProvider)) {
+    return Stream.value(StatisticsSnapshot.empty);
+  }
   return FirebaseFirestore.instance
       .collection(FirestorePaths.statistics)
       .doc(periodKey)

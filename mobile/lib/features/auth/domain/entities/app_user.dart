@@ -8,9 +8,15 @@ import 'app_role.dart';
 /// carries what's available directly from the Firebase Auth token.
 @immutable
 class AppUser {
-  const AppUser({required this.uid, required this.email, required this.role});
+  const AppUser({
+    required this.uid,
+    required this.email,
+    required this.role,
+    required this.emailVerified,
+  });
 
   final String uid;
   final String? email;
   final AppRole role;
+  final bool emailVerified;
 }

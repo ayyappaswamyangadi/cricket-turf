@@ -24,6 +24,7 @@ class InningsState {
     required this.extras,
     required this.fallOfWickets,
     required this.status,
+    this.maxWickets = 10,
     this.target,
     this.strikerId,
     this.nonStrikerId,
@@ -40,6 +41,9 @@ class InningsState {
   final ExtrasBreakdown extras;
   final List<FallOfWicket> fallOfWickets;
   final InningsStatus status;
+
+  /// Batting squad size - 1, not always 10 — see ScoringEngine.maxWickets.
+  final int maxWickets;
 
   /// Set only for the second innings: first innings runs + 1.
   final int? target;
@@ -73,11 +77,11 @@ class InningsState {
     return requiredRuns! / (remaining / 6);
   }
 
-  int get wicketsRemaining => (10 - wickets).clamp(0, 10);
+  int get wicketsRemaining => (maxWickets - wickets).clamp(0, maxWickets);
 
   bool get isChaseComplete => target != null && runs >= target!;
 
-  bool get isAllOut => wickets >= 10;
+  bool get isAllOut => wickets >= maxWickets;
 
   bool get areOversUp => legalBallsBowled >= totalLegalBalls;
 

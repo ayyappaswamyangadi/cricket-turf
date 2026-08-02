@@ -6,8 +6,6 @@ import 'package:intl/intl.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_overlay.dart';
-import '../../../auth/domain/entities/app_role.dart';
-import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../domain/entities/match.dart';
 import '../../domain/entities/match_status.dart';
 import '../providers/match_providers.dart';
@@ -42,7 +40,6 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
   @override
   Widget build(BuildContext context) {
     final matchesAsync = ref.watch(allMatchesProvider);
-    final isAdmin = ref.watch(currentRoleProvider) == AppRole.admin;
 
     return Scaffold(
       appBar: AppBar(
@@ -73,13 +70,11 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
           ),
         ),
       ),
-      floatingActionButton: isAdmin
-          ? FloatingActionButton.extended(
-              onPressed: () => context.push(RouteNames.createMatch),
-              icon: const Icon(Icons.add),
-              label: const Text('New match'),
-            )
-          : null,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.push(RouteNames.createMatch),
+        icon: const Icon(Icons.add),
+        label: const Text('New match'),
+      ),
       body: matchesAsync.when(
         loading: () => const LoadingOverlay(),
         error: (e, _) => ErrorState(message: '$e'),
@@ -89,9 +84,7 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
             return EmptyState(
               message: _query.isNotEmpty
                   ? 'No matches found for "$_query".'
-                  : isAdmin
-                      ? 'No matches yet — create the first one.'
-                      : 'No matches yet.',
+                  : 'No matches yet — create the first one.',
               icon: Icons.sports_cricket_outlined,
             );
           }

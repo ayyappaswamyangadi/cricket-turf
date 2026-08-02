@@ -46,4 +46,34 @@ class MatchRepositoryImpl implements MatchRepository {
       return Result.err(UnknownFailure(e.message));
     }
   }
+
+  @override
+  Future<Result<void>> deleteMatch({required String matchId}) async {
+    try {
+      await _datasource.deleteMatch(matchId: matchId);
+      return const Result.ok(null);
+    } on ServerException catch (e) {
+      return Result.err(UnknownFailure(e.message));
+    }
+  }
+
+  @override
+  Future<Result<void>> transferUmpire({
+    required String matchId,
+    required String newUmpireId,
+    required String transferredBy,
+    bool isInitial = false,
+  }) async {
+    try {
+      await _datasource.transferUmpire(
+        matchId: matchId,
+        newUmpireId: newUmpireId,
+        transferredBy: transferredBy,
+        isInitial: isInitial,
+      );
+      return const Result.ok(null);
+    } on ServerException catch (e) {
+      return Result.err(UnknownFailure(e.message));
+    }
+  }
 }

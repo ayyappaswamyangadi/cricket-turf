@@ -45,6 +45,17 @@ class PlayerAssignmentTile extends StatelessWidget {
             selected: assignedSide == 'B',
             onSelected: (_) => onToggle('B'),
           ),
+          // Tapping the same side's chip again also removes them (checkbox
+          // toggle semantics) — this is just a more obvious affordance for
+          // the same action once someone's actually assigned.
+          if (assignedSide != null) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Remove from team',
+              onPressed: () => onToggle(assignedSide!),
+            ),
+          ],
         ],
       ),
     );

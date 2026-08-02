@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/widgets/snack_bar_extensions.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../players/domain/entities/player.dart';
 import '../../domain/entities/bet_participant.dart';
@@ -81,9 +82,7 @@ class _CreateBetDialogState extends ConsumerState<_CreateBetDialog> {
     setState(() => _submitting = false);
     result.when(
       ok: (_) => Navigator.of(context).pop(),
-      err: (failure) => ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(failure.message))),
+      err: (failure) => context.showSnack(failure.message),
     );
   }
 

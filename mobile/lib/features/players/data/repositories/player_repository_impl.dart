@@ -20,6 +20,24 @@ class PlayerRepositoryImpl implements PlayerRepository {
       _datasource.watchActivePlayers();
 
   @override
+  Future<Result<String>> createPlayer({
+    required String name,
+    String nickname = '',
+    String mobileNumber = '',
+  }) async {
+    try {
+      final id = await _datasource.createPlayer(
+        name: name,
+        nickname: nickname,
+        mobileNumber: mobileNumber,
+      );
+      return Result.ok(id);
+    } on ServerException catch (e) {
+      return Result.err(UnknownFailure(e.message));
+    }
+  }
+
+  @override
   Future<Result<void>> updateProfile({
     required String playerId,
     required String name,
@@ -35,6 +53,32 @@ class PlayerRepositoryImpl implements PlayerRepository {
         'mobileNumber': ?mobileNumber,
       });
       return const Result.ok(null);
+    } on ServerException catch (e) {
+      return Result.err(UnknownFailure(e.message));
+    }
+  }
+
+  @override
+  Future<Result<void>> claimUsername({
+    required String playerId,
+    required String username,
+    required String name,
+    String? photoUrl,
+    String? mobileNumber,
+  }) async {
+    try {
+      await _datasource.claimUsername(
+        playerId: playerId,
+        usernameLower: username.toLowerCase(),
+        otherProfileFields: {
+          'name': name,
+          'photoUrl': ?photoUrl,
+          'mobileNumber': ?mobileNumber,
+        },
+      );
+      return const Result.ok(null);
+    } on UsernameTakenException {
+      return const Result.err(ValidationFailure('Username already taken.'));
     } on ServerException catch (e) {
       return Result.err(UnknownFailure(e.message));
     }

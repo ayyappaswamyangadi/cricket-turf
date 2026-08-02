@@ -18,11 +18,28 @@ const _icons = {
   'bet_settlement_pending': Icons.casino_outlined,
 };
 
-class NotificationsScreen extends ConsumerWidget {
+class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Deferred to after the first frame — mutating another widget's
+    // provider (the home screen's badge) synchronously during this
+    // screen's own build/initState would trip Riverpod's
+    // modify-during-build guard.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(lastSeenNotificationsAtProvider.notifier).markSeenNow();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final notificationsAsync = ref.watch(myNotificationsProvider);
 
     return Scaffold(

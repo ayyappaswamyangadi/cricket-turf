@@ -24,4 +24,15 @@ abstract class TurfRepository {
     required String paymentId,
     required String markedPaidBy,
   });
+
+  /// Admin-only: marks every one of [playerId]'s currently-pending
+  /// payments as paid in one action, instead of one match/payment at a
+  /// time — e.g. when they've settled up in cash for everything they owe
+  /// at once. Goes through the same per-payment `markPaid` write (and so
+  /// the same `onPaymentWrite` trigger keeping `players/{id}.turf` in
+  /// sync) for each one, just batched.
+  Future<Result<void>> clearDuesForPlayer({
+    required String playerId,
+    required String markedPaidBy,
+  });
 }

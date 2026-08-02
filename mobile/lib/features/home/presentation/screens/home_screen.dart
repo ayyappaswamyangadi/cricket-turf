@@ -6,8 +6,6 @@ import 'package:intl/intl.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_overlay.dart';
-import '../../../auth/domain/entities/app_role.dart';
-import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../matches/domain/entities/match.dart';
 import '../../../matches/presentation/providers/match_providers.dart';
 import '../../../notifications/presentation/providers/notification_providers.dart';
@@ -24,9 +22,8 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final notificationCount = ref.watch(myNotificationsProvider).valueOrNull?.length ?? 0;
+    final notificationCount = ref.watch(unreadNotificationCountProvider);
     final matchesAsync = ref.watch(allMatchesProvider);
-    final isAdmin = ref.watch(currentRoleProvider) == AppRole.admin;
 
     return Scaffold(
       appBar: AppBar(
@@ -66,20 +63,15 @@ class HomeScreen extends ConsumerWidget {
                   ? const EmptyState(message: 'No completed matches yet.')
                   : _MatchCard(match: recent.first),
               const SizedBox(height: 16),
-              const _PendingTurfCard(),
-              const SizedBox(height: 16),
               const _TopPerformersCard(),
               const SizedBox(height: 16),
               const _LeaderboardPreviewCard(),
-              if (isAdmin) ...[
-                const SizedBox(height: 16),
-                const _SectionTitle('Admin'),
-                ListTile(
-                  leading: const Icon(Icons.add_circle_outline),
-                  title: const Text('Create match'),
-                  onTap: () => context.push(RouteNames.createMatch),
-                ),
-              ],
+              const SizedBox(height: 16),
+              ListTile(
+                leading: const Icon(Icons.add_circle_outline),
+                title: const Text('Create match'),
+                onTap: () => context.push(RouteNames.createMatch),
+              ),
             ],
           );
         },
@@ -115,7 +107,11 @@ class _LiveMatchBanner extends StatelessWidget {
         title: Text('${match.name} — LIVE'),
         subtitle: Text(match.venue),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => context.push(RouteNames.scoreboardPath(match.id)),
+        // Match detail, not the read-only scoreboard — this way whoever
+        // taps it sees full match info and, if they have permission
+        // (admin or the assigned umpire), the "Continue scoring" and
+        // "Transfer umpiring" actions too, not just stats.
+        onTap: () => context.push(RouteNames.matchDetailPath(match.id)),
       ),
     );
   }
@@ -136,31 +132,6 @@ class _MatchCard extends StatelessWidget {
         trailing: const Icon(Icons.chevron_right),
         onTap: () => context.push(RouteNames.matchDetailPath(match.id)),
       ),
-    );
-  }
-}
-
-class _PendingTurfCard extends ConsumerWidget {
-  const _PendingTurfCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final playerAsync = ref.watch(currentPlayerProvider);
-    return playerAsync.when(
-      loading: () => const SizedBox.shrink(),
-      error: (e, _) => const SizedBox.shrink(),
-      data: (player) {
-        final pending = player?.turf.pendingAmount ?? 0;
-        if (pending <= 0) return const SizedBox.shrink();
-        return Card(
-          child: ListTile(
-            leading: const Icon(Icons.account_balance_wallet_outlined),
-            title: Text('₹$pending turf due'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push(RouteNames.turf),
-          ),
-        );
-      },
     );
   }
 }

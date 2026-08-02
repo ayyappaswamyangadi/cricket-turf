@@ -37,21 +37,15 @@ void main() {
       expect(next.teamACaptainId, isNull); // rejected, unchanged
     });
 
-    test('isValid requires both teams non-empty with all three roles set', () {
+    test('isValid requires both teams non-empty with a captain set', () {
       var state = const TeamSelectionState();
       expect(state.isValid, isFalse);
 
       state = state.toggle('a1', 'A').toggle('a2', 'A').toggle('a3', 'A');
       state = state.toggle('b1', 'B').toggle('b2', 'B').toggle('b3', 'B');
-      expect(state.isValid, isFalse); // no roles set yet
+      expect(state.isValid, isFalse); // no captains set yet
 
-      state = state
-          .setCaptain('A', 'a1')
-          .setViceCaptain('A', 'a2')
-          .setWicketKeeper('A', 'a3')
-          .setCaptain('B', 'b1')
-          .setViceCaptain('B', 'b2')
-          .setWicketKeeper('B', 'b3');
+      state = state.setCaptain('A', 'a1').setCaptain('B', 'b1');
       expect(state.isValid, isTrue);
     });
 

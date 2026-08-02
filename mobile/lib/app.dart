@@ -37,6 +37,15 @@ class CricketTurfApp extends ConsumerWidget {
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
       routerConfig: router,
+      // Tapping anywhere outside a text field (e.g. after typing a phone
+      // number on a numeric keypad, which has no "done" key to dismiss
+      // itself) closes the keyboard — without this, nothing on screen
+      // ever unfocuses it.
+      builder: (context, child) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+        child: child,
+      ),
     );
   }
 }

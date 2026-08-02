@@ -26,7 +26,9 @@ final currentPlayerProvider = StreamProvider<Player?>((ref) {
 });
 
 /// All active players — used by team selection, admin roster management,
-/// and leaderboards.
+/// and leaderboards. Gated on isSignedInProvider — see allMatchesProvider's
+/// doc comment for why.
 final activePlayersProvider = StreamProvider<List<Player>>((ref) {
+  if (!ref.watch(isSignedInProvider)) return Stream.value(const []);
   return ref.watch(playerRepositoryProvider).watchActivePlayers();
 });

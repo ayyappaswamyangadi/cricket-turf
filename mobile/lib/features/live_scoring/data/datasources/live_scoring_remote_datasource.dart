@@ -83,6 +83,21 @@ class LiveScoringRemoteDatasource {
     }
   }
 
+  /// Removes a delivery that a correction has made moot — e.g. a ball
+  /// that, after fixing an earlier over-count, turns out to have been
+  /// bowled after the innings had already ended. Admin-only per
+  /// firestore.rules (balls' `allow delete`).
+  Future<void> deleteDelivery({
+    required String inningsId,
+    required RecordedDelivery delivery,
+  }) async {
+    try {
+      await _balls.doc(delivery.firestoreId(inningsId)).delete();
+    } on FirebaseException catch (e) {
+      throw ServerException(e.message ?? 'Failed to delete delivery.');
+    }
+  }
+
   Future<void> updateLiveParticipants({
     required String inningsId,
     String? strikerId,

@@ -107,19 +107,17 @@ class TeamSelectionState {
     return _copyWith(teamBWicketKeeperId: playerId ?? _unset);
   }
 
-  /// Both teams need at least 1 player and a captain/VC/WK chosen before a
+  /// Both teams need at least 1 player and a captain chosen before a
   /// match can be created. (The spec doesn't mandate a minimum squad size
   /// beyond "players playing", so this deliberately doesn't hardcode e.g.
-  /// 11 — a friend-group game is commonly 6-a-side or fewer.)
+  /// 11 — a friend-group game is commonly 6-a-side or fewer.) Vice
+  /// captain/wicket keeper are tracked here for later but no longer
+  /// collected in the create-match UI, so they're not required.
   bool get isValid =>
       teamAPlayerIds.isNotEmpty &&
       teamBPlayerIds.isNotEmpty &&
       teamACaptainId != null &&
-      teamAViceCaptainId != null &&
-      teamAWicketKeeperId != null &&
-      teamBCaptainId != null &&
-      teamBViceCaptainId != null &&
-      teamBWicketKeeperId != null;
+      teamBCaptainId != null;
 
   static const Object _unset = _Unset();
 

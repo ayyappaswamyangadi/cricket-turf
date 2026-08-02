@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/error/failures.dart';
 import '../../../../core/router/route_names.dart';
+import '../../../../core/widgets/snack_bar_extensions.dart';
 import '../providers/auth_providers.dart';
 
 class SignupScreen extends ConsumerStatefulWidget {
@@ -41,9 +42,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     ref.listen(authControllerProvider, (previous, next) {
       final error = next.error;
       if (error is Failure) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.message)));
+        context.showSnack(error.message);
       }
     });
 

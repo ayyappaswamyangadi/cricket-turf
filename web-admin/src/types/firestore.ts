@@ -93,6 +93,88 @@ export interface Match {
   createdBy: string;
 }
 
+export interface InningsExtras {
+  wides: number;
+  noBalls: number;
+  byes: number;
+  legByes: number;
+}
+
+export interface InningsSummary {
+  id: string;
+  matchId: string;
+  inningsNo: 1 | 2;
+  battingTeamId: string;
+  bowlingTeamId: string;
+  runs: number;
+  wickets: number;
+  legalBallsBowled: number;
+  extras: InningsExtras;
+  currentRunRate: number;
+  status: "in_progress" | "completed";
+  target: number | null;
+  requiredRuns: number | null;
+  requiredRunRate: number | null;
+  ballsRemaining: number | null;
+}
+
+export type BallOutcome =
+  | "dot"
+  | "runs"
+  | "wide"
+  | "no_ball"
+  | "bye"
+  | "leg_bye"
+  | "wicket";
+
+export type DismissalType =
+  | "bowled"
+  | "caught"
+  | "lbw"
+  | "run_out"
+  | "stumped"
+  | "hit_wicket"
+  | "retired_hurt";
+
+export interface Dismissal {
+  type: DismissalType;
+  playerOutId: string;
+  fielderId: string | null;
+  newBatsmanId: string | null;
+}
+
+/** `balls/{ballId}` — one recorded delivery. See mobile's BallMapper for
+ * the canonical wire format this mirrors. */
+export interface Delivery {
+  id: string;
+  matchId: string;
+  inningsId: string;
+  overNumber: number;
+  ballInOverSeq: number;
+  rebowlSeq: number;
+  displaySequence: number;
+  strikerId: string;
+  nonStrikerId: string;
+  bowlerId: string;
+  outcome: BallOutcome;
+  runsOffBat: number;
+  extraRuns: number;
+  totalRuns: number;
+  isLegalDelivery: boolean;
+  dismissal: Dismissal | null;
+  recordedBy: string;
+}
+
+/** `matches/{matchId}/umpireLog/{logId}` — append-only audit trail, see
+ * mobile's MatchRemoteDatasource.transferUmpire doc comment. */
+export interface UmpireLogEntry {
+  id: string;
+  umpireId: string;
+  assignedBy: string;
+  action: "initial" | "transfer";
+  assignedAt: Timestamp | null;
+}
+
 export interface TurfVenue {
   id: string;
   name: string;
@@ -148,6 +230,19 @@ export interface Bet {
 export interface LeaderboardEntry {
   playerId: string;
   value: number;
+}
+
+/** `notifications/{notificationId}` — Cloud-Functions-only writes. See
+ * mobile's AppNotification entity, which this mirrors. */
+export interface AppNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  matchId: string | null;
+  createdAt: Timestamp;
+  targetPlayerIds: string[] | null;
+  data: Record<string, unknown>;
 }
 
 export interface StatisticsSnapshot {

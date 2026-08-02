@@ -13,4 +13,8 @@ class FirestorePaths {
   static const String turf = 'turf';
   static const String statistics = 'statistics';
   static const String notifications = 'notifications';
+
+  /// Subcollection of `matches/{matchId}` — append-only umpire
+  /// assignment/transfer audit trail.
+  static const String umpireLog = 'umpireLog';
 }

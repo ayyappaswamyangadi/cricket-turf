@@ -2,30 +2,24 @@ import 'package:flutter/material.dart';
 
 import '../../../players/domain/entities/player.dart';
 
-/// Captain/vice-captain/wicket-keeper pickers for one team, scoped to only
-/// that team's currently-selected players (per shared/firestore-schema.md's
-/// `teams` collection).
+/// Team name + captain picker for one team, scoped to only that team's
+/// currently-selected players (per shared/firestore-schema.md's `teams`
+/// collection). Vice-captain/wicket-keeper are no longer collected here —
+/// still tracked in TeamSelectionState for later, just not required at
+/// match creation.
 class TeamRolesSection extends StatelessWidget {
   const TeamRolesSection({
     required this.teamNameController,
     required this.teamPlayers,
     required this.captainId,
-    required this.viceCaptainId,
-    required this.wicketKeeperId,
     required this.onCaptainChanged,
-    required this.onViceCaptainChanged,
-    required this.onWicketKeeperChanged,
     super.key,
   });
 
   final TextEditingController teamNameController;
   final List<Player> teamPlayers;
   final String? captainId;
-  final String? viceCaptainId;
-  final String? wicketKeeperId;
   final ValueChanged<String?> onCaptainChanged;
-  final ValueChanged<String?> onViceCaptainChanged;
-  final ValueChanged<String?> onWicketKeeperChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -42,20 +36,6 @@ class TeamRolesSection extends StatelessWidget {
           players: teamPlayers,
           value: captainId,
           onChanged: onCaptainChanged,
-        ),
-        const SizedBox(height: 12),
-        _RoleDropdown(
-          label: 'Vice captain',
-          players: teamPlayers,
-          value: viceCaptainId,
-          onChanged: onViceCaptainChanged,
-        ),
-        const SizedBox(height: 12),
-        _RoleDropdown(
-          label: 'Wicket keeper',
-          players: teamPlayers,
-          value: wicketKeeperId,
-          onChanged: onWicketKeeperChanged,
         ),
       ],
     );

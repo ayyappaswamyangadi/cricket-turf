@@ -5,13 +5,14 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/loading_overlay.dart';
+import '../../../../core/widgets/snack_bar_extensions.dart';
 import '../../../auth/domain/entities/app_role.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
-import '../../../betting/presentation/providers/bet_providers.dart';
-import '../../../betting/presentation/widgets/bet_status_card.dart';
-import '../../../betting/presentation/widgets/create_bet_dialog.dart';
+import '../../../players/domain/entities/player.dart';
 import '../../../players/presentation/providers/player_providers.dart';
 import '../../../teams/presentation/providers/team_providers.dart';
+import '../../domain/entities/match.dart';
+import '../../domain/entities/match_result.dart';
 import '../../domain/entities/match_status.dart';
 import '../providers/match_providers.dart';
 
@@ -20,13 +21,126 @@ class MatchDetailScreen extends ConsumerWidget {
 
   final String matchId;
 
+  Future<void> _deleteMatch(BuildContext context, WidgetRef ref, Match match) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete match?'),
+        content: Text(
+          'Permanently deletes "${match.name}" and its scoring data. If this match was '
+          "completed, everyone's career stats, leaderboards, and turf dues from it are "
+          'reversed too. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    if (!context.mounted) return;
+
+    final result = await ref.read(matchRepositoryProvider).deleteMatch(matchId: match.id);
+    if (!context.mounted) return;
+    result.when(
+      ok: (_) {
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go(RouteNames.matches);
+        }
+      },
+      err: (failure) => context.showSnack(failure.message),
+    );
+  }
+
+  Future<void> _transferUmpire(
+    BuildContext context,
+    WidgetRef ref,
+    Match match,
+    String currentUid,
+  ) async {
+    final playersAsync = ref.read(activePlayersProvider);
+    final players = playersAsync.valueOrNull ?? const [];
+    final candidates = players
+        .where(
+          (p) => match.playerIds.contains(p.id) && p.id != match.umpireId && !p.isGuest,
+        )
+        .toList();
+
+    if (candidates.isEmpty) {
+      context.showSnack('No other match players to hand umpiring to.');
+      return;
+    }
+
+    final selected = await showDialog<Player>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Transfer umpiring to'),
+        children: candidates
+            .map(
+              (p) => SimpleDialogOption(
+                onPressed: () => Navigator.of(context).pop(p),
+                child: Text(p.displayName),
+              ),
+            )
+            .toList(),
+      ),
+    );
+    if (selected == null) return;
+    if (!context.mounted) return;
+
+    final result = await ref.read(matchRepositoryProvider).transferUmpire(
+          matchId: match.id,
+          newUmpireId: selected.id,
+          transferredBy: currentUid,
+        );
+    if (!context.mounted) return;
+    result.when(
+      ok: (_) => context.showSnack('${selected.displayName} is now umpiring this match.'),
+      err: (failure) => context.showSnack(failure.message),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final matchAsync = ref.watch(matchProvider(matchId));
     final authUser = ref.watch(authStateProvider).valueOrNull;
+    final loadedMatch = matchAsync.valueOrNull;
+    final canTransfer =
+        loadedMatch != null &&
+        authUser != null &&
+        !loadedMatch.isCompleted &&
+        (authUser.role == AppRole.admin || authUser.uid == loadedMatch.umpireId);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Match')),
+      appBar: AppBar(
+        title: const Text('Match'),
+        actions: [
+          if (canTransfer)
+            IconButton(
+              icon: const Icon(Icons.swap_horiz),
+              tooltip: 'Transfer umpiring',
+              onPressed: () =>
+                  _transferUmpire(context, ref, loadedMatch, authUser.uid),
+            ),
+          if (loadedMatch != null && authUser?.role == AppRole.admin)
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Delete match',
+              onPressed: () => _deleteMatch(context, ref, loadedMatch),
+            ),
+        ],
+      ),
       body: matchAsync.when(
         loading: () => const LoadingOverlay(),
         error: (e, _) => ErrorState(message: '$e'),
@@ -36,11 +150,12 @@ class MatchDetailScreen extends ConsumerWidget {
           }
           final teamA = ref.watch(teamProvider(match.teamAId));
           final teamB = ref.watch(teamProvider(match.teamBId));
+          // Umpiring is scoped per-match (matches.umpireId), not a
+          // standing global role — matches firestore.rules'
+          // isUmpireForMatch, which checks the same thing.
           final canScore =
               authUser != null &&
-              (authUser.role == AppRole.admin ||
-                  (authUser.role == AppRole.umpire &&
-                      authUser.uid == match.umpireId));
+              (authUser.role == AppRole.admin || authUser.uid == match.umpireId);
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -73,7 +188,17 @@ class MatchDetailScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 24),
-              if (canScore && match.status == MatchStatus.scheduled)
+              // Matches created since the umpire-at-openers-step change
+              // have no umpire yet (match.umpireId == '' — see
+              // Match.fromMap) — firestore.rules lets anyone signed in
+              // record their toss, so show the button to everyone. Older
+              // matches still carry a pre-assigned umpireId from the old
+              // creation flow, and the rules still lock those to that
+              // umpire/admin — so this button must match, or it'd
+              // dead-end in a permission-denied for anyone else.
+              if (authUser != null &&
+                  match.status == MatchStatus.scheduled &&
+                  (match.umpireId.isEmpty || canScore))
                 FilledButton.icon(
                   onPressed: () => context.push(RouteNames.tossPath(match.id)),
                   icon: const Icon(Icons.sports_cricket),
@@ -95,22 +220,70 @@ class MatchDetailScreen extends ConsumerWidget {
                 ),
               if (match.isCompleted && match.result != null) ...[
                 const SizedBox(height: 16),
-                Text(
-                  match.result!.margin,
-                  style: Theme.of(context).textTheme.titleMedium,
+                _ResultBanner(
+                  result: match.result!,
+                  teamAId: match.teamAId,
+                  teamAName: teamA.valueOrNull?.name,
+                  teamBId: match.teamBId,
+                  teamBName: teamB.valueOrNull?.name,
                 ),
               ],
-              const SizedBox(height: 24),
-              _BetSection(
-                matchId: match.id,
-                playerIds: match.playerIds,
-                isAdmin: authUser?.role == AppRole.admin,
-                teamAName: teamA.valueOrNull?.name ?? 'Team A',
-                teamBName: teamB.valueOrNull?.name ?? 'Team B',
-              ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// `result.margin` from the server is just "won by N wickets/runs" or
+/// "Match tied" — it doesn't name the winner, so this looks up the team
+/// name from `winnerTeamId` to make the announcement unambiguous.
+class _ResultBanner extends StatelessWidget {
+  const _ResultBanner({
+    required this.result,
+    required this.teamAId,
+    required this.teamAName,
+    required this.teamBId,
+    required this.teamBName,
+  });
+
+  final MatchResult result;
+  final String teamAId;
+  final String? teamAName;
+  final String teamBId;
+  final String? teamBName;
+
+  @override
+  Widget build(BuildContext context) {
+    final winnerName = result.winnerTeamId == teamAId
+        ? teamAName
+        : (result.winnerTeamId == teamBId ? teamBName : null);
+    final headline = winnerName != null ? '$winnerName ${result.margin}' : result.margin;
+
+    return Card(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'RESULT',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onPrimaryContainer,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              headline,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onPrimaryContainer,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -139,62 +312,3 @@ class _TeamCard extends StatelessWidget {
   }
 }
 
-class _BetSection extends ConsumerWidget {
-  const _BetSection({
-    required this.matchId,
-    required this.playerIds,
-    required this.isAdmin,
-    required this.teamAName,
-    required this.teamBName,
-  });
-
-  final String matchId;
-  final List<String> playerIds;
-  final bool isAdmin;
-  final String teamAName;
-  final String teamBName;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final betAsync = ref.watch(betForMatchProvider(matchId));
-    final playersAsync = ref.watch(activePlayersProvider);
-
-    return betAsync.when(
-      loading: () => const SizedBox.shrink(),
-      error: (e, _) => const SizedBox.shrink(),
-      data: (bet) {
-        if (bet == null) {
-          if (!isAdmin) return const SizedBox.shrink();
-          return playersAsync.when(
-            loading: () => const SizedBox.shrink(),
-            error: (e, _) => const SizedBox.shrink(),
-            data: (players) {
-              final matchPlayers =
-                  players.where((p) => playerIds.contains(p.id)).toList();
-              return OutlinedButton.icon(
-                onPressed: () => showCreateBetDialog(
-                  context,
-                  ref,
-                  matchId: matchId,
-                  matchPlayers: matchPlayers,
-                  teamAName: teamAName,
-                  teamBName: teamBName,
-                ),
-                icon: const Icon(Icons.casino_outlined),
-                label: const Text('Create bet'),
-              );
-            },
-          );
-        }
-        return playersAsync.when(
-          loading: () => const SizedBox.shrink(),
-          error: (e, _) => const SizedBox.shrink(),
-          data: (players) {
-            final byId = {for (final p in players) p.id: p};
-            return BetStatusCard(bet: bet, playersById: byId);
-          },
-        );
-      },
-    );
-  }
-}

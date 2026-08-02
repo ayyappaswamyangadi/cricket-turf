@@ -33,6 +33,7 @@ void main() {
                 uid: 'u1',
                 email: 'player@example.com',
                 role: AppRole.player,
+                emailVerified: true,
               ),
             ),
           ),

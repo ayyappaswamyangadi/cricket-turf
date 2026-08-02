@@ -27,17 +27,19 @@ import { useAuth } from "../hooks/useAuth";
 const drawerWidth = 220;
 
 const navItems = [
-  { to: "/", label: "Dashboard", icon: <DashboardIcon /> },
-  { to: "/matches", label: "Matches", icon: <SportsCricketIcon /> },
-  { to: "/players", label: "Players", icon: <PeopleIcon /> },
-  { to: "/turf", label: "Turf", icon: <StadiumIcon /> },
-  { to: "/bets", label: "Bets", icon: <CasinoIcon /> },
-  { to: "/reports", label: "Reports", icon: <DescriptionIcon /> },
+  { to: "/admin", label: "Dashboard", icon: <DashboardIcon /> },
+  { to: "/admin/matches", label: "Matches", icon: <SportsCricketIcon /> },
+  { to: "/admin/players", label: "Players", icon: <PeopleIcon /> },
+  { to: "/admin/turf", label: "Turf", icon: <StadiumIcon /> },
+  { to: "/admin/bets", label: "Bets", icon: <CasinoIcon /> },
+  { to: "/admin/reports", label: "Reports", icon: <DescriptionIcon /> },
 ];
 
 /** Gates every nested route on `role === 'admin'` — the client-side half
  * of the authorization story; firestore.rules is the half that actually
- * matters if this check is ever bypassed. */
+ * matters if this check is ever bypassed. Non-admins are bounced to the
+ * player app at `/`, not `/login` — they're valid signed-in users now,
+ * just not admins (see App.tsx's role-routed structure). */
 export default function AppLayout() {
   const { user, role, loading, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -49,8 +51,11 @@ export default function AppLayout() {
       </Box>
     );
   }
-  if (!user || role !== "admin") {
+  if (!user) {
     return <Navigate to="/login" replace />;
+  }
+  if (role !== "admin") {
+    return <Navigate to="/" replace />;
   }
 
   const drawer = (
@@ -67,7 +72,7 @@ export default function AppLayout() {
             key={item.to}
             component={NavLink}
             to={item.to}
-            end={item.to === "/"}
+            end={item.to === "/admin"}
             sx={{
               "&.active": {
                 bgcolor: "action.selected",

@@ -50,4 +50,17 @@ class TurfRepositoryImpl implements TurfRepository {
       return Result.err(UnknownFailure(e.message));
     }
   }
+
+  @override
+  Future<Result<void>> clearDuesForPlayer({
+    required String playerId,
+    required String markedPaidBy,
+  }) async {
+    try {
+      await _datasource.clearDuesForPlayer(playerId, markedPaidBy);
+      return const Result.ok(null);
+    } on ServerException catch (e) {
+      return Result.err(UnknownFailure(e.message));
+    }
+  }
 }

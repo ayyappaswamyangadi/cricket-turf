@@ -34,6 +34,7 @@ export const onUserCreate = functionsV1
         photoUrl: user.photoURL ?? null,
         role: "player",
         isActive: true,
+        isGuest: false,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
         stats: {
           totalMatches: 0,

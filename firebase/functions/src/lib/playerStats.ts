@@ -14,7 +14,7 @@ interface TeamDoc {
   playerIds: string[];
 }
 
-interface PlayerMatchDelta {
+export interface PlayerMatchDelta {
   totalMatches: number;
   matchesWon: number;
   matchesLost: number;
@@ -56,9 +56,11 @@ function emptyDelta(): PlayerMatchDelta {
 
 /**
  * Derives each player's stat deltas for one completed match from its full
- * ball-by-ball record, then applies them to `players/{id}.stats` as atomic
- * increments (never overwrites — safe even if this ever ran twice, since
- * `matches/{id}.status` only transitions to 'completed' once).
+ * ball-by-ball record. Pure computation, no writes — shared by
+ * [applyPlayerMatchStats] (adds these, once, at match completion) and
+ * `deleteMatch`'s reversal path (subtracts these exact same numbers when
+ * an admin deletes a completed match, so nothing about a removed match
+ * lingers in anyone's career stats).
  *
  * Note on "balls faced": a `no_ball` delivery itself is not counted as
  * faced (it carries zero runs/credit per the custom rule) — only the
@@ -66,12 +68,11 @@ function emptyDelta(): PlayerMatchDelta {
  * how `isLegalDelivery` already drives over-completion in the scoring
  * engine, so "faced" and "legal" are the same predicate here.
  */
-export async function applyPlayerMatchStats(
+export async function computePlayerMatchDeltas(
   db: admin.firestore.Firestore,
-  matchId: string,
   match: MatchDoc,
   deliveries: BallDoc[]
-): Promise<void> {
+): Promise<Map<string, PlayerMatchDelta>> {
   const [teamASnap, teamBSnap] = await Promise.all([
     db.collection("teams").doc(match.teamAId).get(),
     db.collection("teams").doc(match.teamBId).get(),
@@ -153,6 +154,25 @@ export async function applyPlayerMatchStats(
   if (match.result?.playerOfMatchId) {
     getDelta(match.result.playerOfMatchId).playerOfMatchCount = 1;
   }
+
+  return deltas;
+}
+
+/**
+ * Applies deltas from [computePlayerMatchDeltas] to `players/{id}.stats`
+ * as atomic increments (never overwrites — safe even if this ever ran
+ * twice, since `matches/{id}.status` only transitions to 'completed'
+ * once), plus a `matchPlayerStats/{matchId}_{playerId}` per-match
+ * snapshot per player (queried by statistics.ts for period leaderboards,
+ * and by `deleteMatch` to know exactly what to reverse later).
+ */
+export async function applyPlayerMatchStats(
+  db: admin.firestore.Firestore,
+  matchId: string,
+  match: MatchDoc,
+  deliveries: BallDoc[]
+): Promise<void> {
+  const deltas = await computePlayerMatchDeltas(db, match, deliveries);
 
   const batch = db.batch();
   for (const [playerId, delta] of deltas) {

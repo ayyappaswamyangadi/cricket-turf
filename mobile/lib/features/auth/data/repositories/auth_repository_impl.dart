@@ -41,4 +41,40 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<void> signOut() => _datasource.signOut();
+
+  @override
+  Future<Result<void>> requestOtp(String email) async {
+    try {
+      await _datasource.requestOtp(email);
+      return const Result.ok(null);
+    } on ServerException catch (e) {
+      return Result.err(AuthFailure(e.message));
+    }
+  }
+
+  @override
+  Future<Result<AppUser>> verifyOtpAndSignIn({
+    required String email,
+    required String code,
+  }) async {
+    try {
+      final user = await _datasource.verifyOtpAndSignIn(email, code);
+      return Result.ok(user);
+    } on ServerException catch (e) {
+      return Result.err(AuthFailure(e.message));
+    }
+  }
+
+  @override
+  Future<Result<void>> resendVerificationEmail() async {
+    try {
+      await _datasource.resendVerificationEmail();
+      return const Result.ok(null);
+    } on ServerException catch (e) {
+      return Result.err(AuthFailure(e.message));
+    }
+  }
+
+  @override
+  Future<AppUser?> reloadUser() => _datasource.reloadCurrentUser();
 }

@@ -31,6 +31,7 @@ class FakeAuthRepository implements AuthRepository {
       uid: 'fake-uid',
       email: email,
       role: _user?.role ?? AppRole.player,
+      emailVerified: true,
     );
     _user = user;
     return Result.ok(user);
@@ -41,7 +42,12 @@ class FakeAuthRepository implements AuthRepository {
     required String email,
     required String password,
   }) async {
-    final user = AppUser(uid: 'fake-uid', email: email, role: AppRole.player);
+    final user = AppUser(
+      uid: 'fake-uid',
+      email: email,
+      role: AppRole.player,
+      emailVerified: true,
+    );
     _user = user;
     return Result.ok(user);
   }
@@ -50,4 +56,28 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> signOut() async {
     _user = null;
   }
+
+  @override
+  Future<Result<void>> requestOtp(String email) async => const Result.ok(null);
+
+  @override
+  Future<Result<AppUser>> verifyOtpAndSignIn({
+    required String email,
+    required String code,
+  }) async {
+    final user = AppUser(
+      uid: 'fake-uid',
+      email: email,
+      role: _user?.role ?? AppRole.player,
+      emailVerified: true,
+    );
+    _user = user;
+    return Result.ok(user);
+  }
+
+  @override
+  Future<Result<void>> resendVerificationEmail() async => const Result.ok(null);
+
+  @override
+  Future<AppUser?> reloadUser() async => _user;
 }

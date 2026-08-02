@@ -3,9 +3,16 @@ import * as admin from "firebase-admin";
 import {BetDoc, settleBet} from "./betSettlement";
 import {notify} from "./notify";
 import {applyPlayerMatchStats} from "./playerStats";
+import {computeInningsSummary} from "./scoringMath";
 import {recomputeStatistics} from "./statistics";
 import {BallDoc} from "./types";
 import {applyTurfSplit} from "./turfSplit";
+
+interface InningsResult {
+  battingTeamId: string;
+  runs: number;
+  wickets: number;
+}
 
 interface MatchDoc {
   name: string;
@@ -49,24 +56,54 @@ export async function completeMatch(
   const match = matchSnap.data() as MatchDoc | undefined;
   if (!match) return;
 
-  const [innings1Snap, innings2Snap] = await Promise.all([
-    db.collection("innings").doc(`${matchId}_1`).get(),
-    db.collection("innings").doc(`${matchId}_2`).get(),
-  ]);
-  const innings1 = innings1Snap.data();
-  const innings2 = innings2Snap.data();
-
-  let result = match.result;
-  if (!result && innings1 && innings2) {
-    result = computeResult(innings1, innings2, match.pendingMvpPlayerId ?? null);
-    await matchRef.set({result}, {merge: true});
-  }
-
   const ballsSnap = await db
     .collection("balls")
     .where("matchId", "==", matchId)
     .get();
   const deliveries = ballsSnap.docs.map((d) => d.data() as BallDoc);
+
+  const [innings1Snap, innings2Snap] = await Promise.all([
+    db.collection("innings").doc(`${matchId}_1`).get(),
+    db.collection("innings").doc(`${matchId}_2`).get(),
+  ]);
+  const innings1Doc = innings1Snap.data();
+  const innings2Doc = innings2Snap.data();
+
+  // runs/wickets are recomputed directly from `balls` — the same
+  // authoritative source the client itself already waited on for every
+  // write — rather than trusted from innings/{id}.runs, which
+  // onBallWrite populates via an independent, unordered trigger that
+  // isn't guaranteed to have caught up with the very last ball by the
+  // time this function (triggered separately, by the match doc's status
+  // write) runs. Stale/missing values here previously made every
+  // completed match compare as a tie regardless of the real scores.
+  const innings1: InningsResult | undefined = innings1Doc && {
+    battingTeamId: innings1Doc.battingTeamId,
+    ...computeInningsSummary(
+      deliveries.filter((d) => d.inningsId === `${matchId}_1`),
+      match.overs,
+      null
+    ),
+  };
+  const innings2: InningsResult | undefined = innings2Doc && {
+    battingTeamId: innings2Doc.battingTeamId,
+    ...computeInningsSummary(
+      deliveries.filter((d) => d.inningsId === `${matchId}_2`),
+      match.overs,
+      null
+    ),
+  };
+
+  let result = match.result;
+  if (!result && innings1 && innings2) {
+    // "Won by N wickets" needs the chasing side's actual squad size, not
+    // a hardcoded 10 — turf sides often play with fewer than 11.
+    const battingTeamSnap = await db.collection("teams").doc(innings2.battingTeamId).get();
+    const squadSize = (battingTeamSnap.data()?.playerIds as string[] | undefined)?.length ?? 11;
+    const maxWickets = squadSize > 1 ? squadSize - 1 : 1;
+    result = computeResult(innings1, innings2, match.pendingMvpPlayerId ?? null, maxWickets);
+    await matchRef.set({result}, {merge: true});
+  }
 
   await applyPlayerMatchStats(db, matchId, {...match, result}, deliveries);
 
@@ -101,12 +138,13 @@ export async function completeMatch(
 }
 
 function computeResult(
-  innings1: FirebaseFirestore.DocumentData,
-  innings2: FirebaseFirestore.DocumentData,
-  mvpPlayerId: string | null
+  innings1: InningsResult,
+  innings2: InningsResult,
+  mvpPlayerId: string | null,
+  maxWickets: number
 ): {winnerTeamId: string | null; margin: string; playerOfMatchId: string | null} {
   if (innings2.runs > innings1.runs) {
-    const wicketsLeft = 10 - innings2.wickets;
+    const wicketsLeft = maxWickets - innings2.wickets;
     return {
       winnerTeamId: innings2.battingTeamId,
       margin: `won by ${wicketsLeft} wicket${wicketsLeft === 1 ? "" : "s"}`,
@@ -127,8 +165,8 @@ function computeResult(
 async function recordMatchHighsAndLows(
   db: admin.firestore.Firestore,
   matchId: string,
-  innings1: FirebaseFirestore.DocumentData | undefined,
-  innings2: FirebaseFirestore.DocumentData | undefined,
+  innings1: InningsResult | undefined,
+  innings2: InningsResult | undefined,
   result: {winnerTeamId: string | null} | null
 ): Promise<void> {
   if (!innings1) return;

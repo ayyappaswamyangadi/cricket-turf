@@ -7,6 +7,7 @@ import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/signup_screen.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
+import '../../features/auth/presentation/screens/verify_email_screen.dart';
 import '../../features/betting/presentation/screens/betting_history_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/live_scoring/presentation/screens/live_scoring_screen.dart';
@@ -24,7 +25,6 @@ import 'app_shell.dart';
 import 'route_names.dart';
 
 const _adminOnlyRoutes = [
-  RouteNames.createMatch,
   RouteNames.adminPlayers,
   RouteNames.adminTurf,
   RouteNames.adminBets,
@@ -61,12 +61,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             : RouteNames.splash;
       }
 
-      final isSignedIn = authState.valueOrNull != null;
+      final user = authState.valueOrNull;
+      final isSignedIn = user != null;
       if (!isSignedIn) {
         return loggingIn ? null : RouteNames.login;
       }
-      if (loggingIn || state.matchedLocation == RouteNames.splash) {
+
+      // Blocks the rest of the app until the signup email link is
+      // clicked — see VerifyEmailScreen's doc for how it un-blocks
+      // itself (reload + invalidate authStateProvider) once verified.
+      final needsVerification = !user.emailVerified;
+      final onVerifyScreen = state.matchedLocation == RouteNames.verifyEmail;
+      if (needsVerification && !onVerifyScreen) {
+        return RouteNames.verifyEmail;
+      }
+      if (!needsVerification && onVerifyScreen) {
         return RouteNames.home;
+      }
+
+      if (loggingIn || state.matchedLocation == RouteNames.splash) {
+        return needsVerification ? RouteNames.verifyEmail : RouteNames.home;
       }
 
       // Admin-only sections (turf rate config, bet creation, reports,
@@ -93,6 +107,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RouteNames.signup,
         builder: (context, state) => const SignupScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.verifyEmail,
+        builder: (context, state) => const VerifyEmailScreen(),
       ),
       GoRoute(
         path: RouteNames.createMatch,

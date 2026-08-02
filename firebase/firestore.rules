@@ -25,37 +25,141 @@ service cloud.firestore {
       return isSignedIn() && role() == 'admin';
     }
 
+    // Being the match's current umpireId is sufficient on its own — no
+    // separate 'umpire' custom claim required. Umpiring is scoped
+    // per-match (assigned at creation, transferable mid-match via
+    // matches/{id}.umpireId), not a standing global role, so any signed-
+    // in player named on a match can score/administer it once assigned.
     function isUmpireForMatch(matchId) {
-      return isSignedIn() && role() == 'umpire' &&
+      return isSignedIn() &&
         get(/databases/$(database)/documents/matches/$(matchId)).data.umpireId == request.auth.uid;
+    }
+
+    // Umpire is now picked at the openers step in live scoring, not at
+    // match creation — so between "toss started" and "openers
+    // confirmed" there's a window where matches/{id}.umpireId is still
+    // unset. Anyone signed in may act on the match's setup (toss,
+    // innings-1 doc creation, initial umpire assignment) during that
+    // window; isUmpireForMatch takes over exclusively once it's set.
+    function isMatchAwaitingUmpire(matchId) {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/matches/$(matchId)).data.umpireId == null;
     }
 
     match /players/{playerId} {
       allow read: if isSignedIn();
-      allow create, delete: if isAdmin();
+      // Any signed-in user can add a "guest" player (no account, just a
+      // name on the roster — see PlayerRemoteDatasource.createPlayer),
+      // reachable both from the admin roster screen and inline while
+      // building a match's teams. Deleting a player stays admin-only.
+      allow create: if isSignedIn();
+      allow delete: if isAdmin();
       // Self-serve profile edits are limited to display fields; stats/turf
       // are Cloud-Functions-only writes (Admin SDK bypasses rules).
+      // `nickname` doubles as the permanent username (see usernames/{...}
+      // below) — a self-serve edit may only set it once: it's an allowed
+      // key only if it's unchanged, or if it was previously empty. Once
+      // non-empty, only admin can touch it again.
       allow update: if isAdmin() || (
         isSignedIn() && request.auth.uid == playerId &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['name', 'nickname', 'photoUrl', 'mobileNumber', 'fcmTokens'])
+          .hasOnly(['name', 'nickname', 'photoUrl', 'mobileNumber', 'fcmTokens']) &&
+        (
+          request.resource.data.nickname == resource.data.nickname ||
+          resource.data.nickname == ''
+        )
       );
+    }
+
+    // One doc per claimed username (lowercased), keyed by the username
+    // itself — existence IS the uniqueness check, so claiming one is a
+    // single atomic create that either succeeds or fails outright,
+    // instead of a separate query-then-write that could race. Permanent
+    // once created: no update/delete, matching players.nickname's own
+    // "once set, never changes" rule above.
+    match /usernames/{username} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
     }
 
     match /teams/{teamId} {
       allow read: if isSignedIn();
-      allow write: if isAdmin();
+      // Created client-side in the same batch as the match doc (see
+      // MatchRemoteDatasource.createMatch) by whoever is creating the
+      // match — any signed-in user, not just admin. Editing an existing
+      // team afterwards stays admin-only.
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
     }
 
     match /matches/{matchId} {
       allow read: if isSignedIn();
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() || isUmpireForMatch(matchId);
+      // Any signed-in player can create a match; only admin can delete
+      // one.
+      allow create: if isSignedIn();
+      allow delete: if isAdmin();
+      // Umpire isn't picked at creation anymore — it's assigned later,
+      // at the openers step in live scoring (see MatchRemoteDatasource.
+      // transferUmpire's isInitial param) — so any signed-in user may
+      // update a match that doesn't have one yet (this is also what lets
+      // anyone record the toss before an umpire exists). Once umpireId
+      // is set, only that umpire or admin may update further.
+      allow update: if isAdmin() || isUmpireForMatch(matchId) || isMatchAwaitingUmpire(matchId);
+
+      // Append-only audit trail of who's been assigned to umpire this
+      // match and when (initial assignment at creation, plus every
+      // mid-match transfer) — never edited or deleted, only appended
+      // to, so it stays a trustworthy log for the admin dashboard.
+      //
+      // The 'initial' entry is written in the same batch as the match
+      // doc itself (see MatchRemoteDatasource.createMatch), by whoever
+      // is creating the match — not necessarily its umpire or an admin.
+      // isUmpireForMatch(matchId)'s get() can't be used to authorize
+      // that write: within one batch, get() on a sibling doc sees the
+      // pre-batch state, and the match doc doesn't exist yet at that
+      // point. So the 'initial' case is instead authorized by the log
+      // entry attesting to its own author (assignedBy must equal the
+      // caller) — it doesn't grant any actual scoring permission on its
+      // own (that still only ever comes from matches.umpireId), so a
+      // spoofed 'initial' entry for someone else's match is just log
+      // noise, not a privilege escalation.
+      match /umpireLog/{logId} {
+        allow read: if isSignedIn();
+        allow create: if isAdmin() || isUmpireForMatch(matchId) || (
+          isSignedIn() &&
+          request.resource.data.action == 'initial' &&
+          request.resource.data.assignedBy == request.auth.uid
+        );
+        // Never edited, but deletable by admin — MatchRemoteDatasource.
+        // deleteMatch wipes a match's whole umpireLog subcollection as
+        // part of removing the match itself, which would otherwise
+        // permission-deny the entire delete batch.
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
     }
 
     match /innings/{inningsId} {
       allow read: if isSignedIn();
-      allow write: if isAdmin() || isUmpireForMatch(resource.data.matchId);
+      // Split create/update (not one combined `allow write`) because
+      // resource.data is null on a create — there's no existing doc yet
+      // for resource to refer to — so resource.data.matchId would error
+      // out and silently deny the very first write (createInnings) for
+      // any non-admin umpire. request.resource.data (the incoming write)
+      // is always available, which is what create must check instead —
+      // same split the balls/{ballId} rule already uses below.
+      // The innings-1 doc is created eagerly the moment live scoring
+      // first loads (LiveScoringController.build), which can land before
+      // the openers step has assigned an umpire — so this needs the same
+      // awaiting-umpire allowance as matches/{id}'s update rule above.
+      allow create: if isAdmin() || isUmpireForMatch(request.resource.data.matchId) ||
+        isMatchAwaitingUmpire(request.resource.data.matchId);
+      allow update: if isAdmin() || isUmpireForMatch(resource.data.matchId);
+      // The old combined `allow write` implicitly covered delete too —
+      // splitting it must not silently drop that (MatchRemoteDatasource.
+      // deleteMatch relies on it to clean up both innings docs).
+      allow delete: if isAdmin();
     }
 
     match /balls/{ballId} {
@@ -93,6 +197,14 @@ service cloud.firestore {
     match /notifications/{notificationId} {
       allow read: if isSignedIn();
       allow write: if false; // Cloud Functions only
+    }
+
+    // OTP sign-in codes (hashed) — written/verified only by the
+    // requestOtp/verifyOtp Cloud Functions via the Admin SDK, which
+    // bypasses rules entirely. No client, including the one that
+    // requested a code, ever reads or writes this collection directly.
+    match /otpRequests/{email} {
+      allow read, write: if false;
     }
   }
 }

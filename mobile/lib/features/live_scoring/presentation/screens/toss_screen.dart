@@ -1,9 +1,12 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/loading_overlay.dart';
+import '../../../../core/widgets/snack_bar_extensions.dart';
 import '../../../matches/presentation/providers/match_providers.dart';
 import '../../../teams/presentation/providers/team_providers.dart';
 
@@ -11,6 +14,10 @@ import '../../../teams/presentation/providers/team_providers.dart';
 /// the toss (MatchRepository.recordToss) flips the match to `live` and
 /// sets `battingFirstTeamId`/`currentInningsNo` — the live scoring screen
 /// then prompts for openers on first entry.
+///
+/// The winner can either be flipped in-app (fair 50/50 pick, so both
+/// captains can watch the same screen decide it) or picked manually for
+/// teams that still toss a physical coin.
 class TossScreen extends ConsumerStatefulWidget {
   const TossScreen({required this.matchId, super.key});
 
@@ -24,6 +31,26 @@ class _TossScreenState extends ConsumerState<TossScreen> {
   String? _winnerTeamId;
   String? _decision; // "bat" | "bowl"
   bool _submitting = false;
+  bool _flipping = false;
+
+  Future<void> _flipCoin(String teamAId, String teamBId) async {
+    if (_flipping) return;
+    final result = Random().nextBool() ? teamAId : teamBId;
+    setState(() {
+      _flipping = true;
+      _decision = null;
+    });
+    for (var i = 0; i < 8; i++) {
+      await Future.delayed(const Duration(milliseconds: 90));
+      if (!mounted) return;
+      setState(() => _winnerTeamId = i.isEven ? teamAId : teamBId);
+    }
+    if (!mounted) return;
+    setState(() {
+      _winnerTeamId = result;
+      _flipping = false;
+    });
+  }
 
   Future<void> _submit(String teamAId, String teamBId) async {
     if (_winnerTeamId == null || _decision == null) return;
@@ -45,10 +72,12 @@ class _TossScreenState extends ConsumerState<TossScreen> {
     if (!mounted) return;
     setState(() => _submitting = false);
     result.when(
-      ok: (_) => context.go(RouteNames.liveScoringPath(widget.matchId)),
-      err: (failure) => ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(failure.message))),
+      // pushReplacement (not go) — go replaces the whole nav stack, which
+      // would leave live scoring with no way back to match detail; this
+      // swaps only this screen, so match detail (which pushed the toss
+      // screen) stays underneath as the back target.
+      ok: (_) => context.pushReplacement(RouteNames.liveScoringPath(widget.matchId)),
+      err: (failure) => context.showSnack(failure.message),
     );
   }
 
@@ -81,20 +110,41 @@ class _TossScreenState extends ConsumerState<TossScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      FilledButton.tonalIcon(
+                        onPressed: _flipping ? null : () => _flipCoin(a.id, b.id),
+                        icon: _flipping
+                            ? const SizedBox(
+                                height: 18,
+                                width: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.monetization_on_outlined),
+                        label: Text(_flipping ? 'Flipping…' : 'Flip coin'),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'No physical coin needed — flip decides the winner fairly, right here.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 24),
                       Text(
                         'Who won the toss?',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 16),
-                      SegmentedButton<String>(
-                        segments: [
-                          ButtonSegment(value: a.id, label: Text(a.name)),
-                          ButtonSegment(value: b.id, label: Text(b.name)),
-                        ],
-                        selected: _winnerTeamId == null ? {} : {_winnerTeamId!},
-                        emptySelectionAllowed: true,
-                        onSelectionChanged: (s) =>
-                            setState(() => _winnerTeamId = s.isEmpty ? null : s.first),
+                      IgnorePointer(
+                        ignoring: _flipping,
+                        child: SegmentedButton<String>(
+                          segments: [
+                            ButtonSegment(value: a.id, label: Text(a.name)),
+                            ButtonSegment(value: b.id, label: Text(b.name)),
+                          ],
+                          selected: _winnerTeamId == null ? {} : {_winnerTeamId!},
+                          emptySelectionAllowed: true,
+                          onSelectionChanged: (s) =>
+                              setState(() => _winnerTeamId = s.isEmpty ? null : s.first),
+                        ),
                       ),
                       const SizedBox(height: 32),
                       Text(
@@ -102,20 +152,26 @@ class _TossScreenState extends ConsumerState<TossScreen> {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 16),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'bat', label: Text('Bat')),
-                          ButtonSegment(value: 'bowl', label: Text('Bowl')),
-                        ],
-                        selected: _decision == null ? {} : {_decision!},
-                        emptySelectionAllowed: true,
-                        onSelectionChanged: (s) =>
-                            setState(() => _decision = s.isEmpty ? null : s.first),
+                      IgnorePointer(
+                        ignoring: _flipping,
+                        child: SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'bat', label: Text('Bat')),
+                            ButtonSegment(value: 'bowl', label: Text('Bowl')),
+                          ],
+                          selected: _decision == null ? {} : {_decision!},
+                          emptySelectionAllowed: true,
+                          onSelectionChanged: (s) =>
+                              setState(() => _decision = s.isEmpty ? null : s.first),
+                        ),
                       ),
                       const Spacer(),
                       FilledButton(
                         onPressed:
-                            (_winnerTeamId != null && _decision != null && !_submitting)
+                            (_winnerTeamId != null &&
+                                    _decision != null &&
+                                    !_submitting &&
+                                    !_flipping)
                                 ? () => _submit(a.id, b.id)
                                 : null,
                         child: _submitting

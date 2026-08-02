@@ -12,17 +12,17 @@ class NewMatchInput {
     required this.venue,
     required this.turfId,
     required this.overs,
-    required this.umpireId,
+    this.umpireId,
     required this.teamAName,
     required this.teamAPlayerIds,
     required this.teamACaptainId,
-    required this.teamAViceCaptainId,
-    required this.teamAWicketKeeperId,
+    this.teamAViceCaptainId,
+    this.teamAWicketKeeperId,
     required this.teamBName,
     required this.teamBPlayerIds,
     required this.teamBCaptainId,
-    required this.teamBViceCaptainId,
-    required this.teamBWicketKeeperId,
+    this.teamBViceCaptainId,
+    this.teamBWicketKeeperId,
     required this.createdBy,
   });
 
@@ -31,19 +31,21 @@ class NewMatchInput {
   final String venue;
   final String turfId;
   final int overs;
-  final String umpireId;
+  // Assigned later, at the openers step in live scoring — not known yet
+  // at match creation time.
+  final String? umpireId;
 
   final String teamAName;
   final List<String> teamAPlayerIds;
   final String teamACaptainId;
-  final String teamAViceCaptainId;
-  final String teamAWicketKeeperId;
+  final String? teamAViceCaptainId;
+  final String? teamAWicketKeeperId;
 
   final String teamBName;
   final List<String> teamBPlayerIds;
   final String teamBCaptainId;
-  final String teamBViceCaptainId;
-  final String teamBWicketKeeperId;
+  final String? teamBViceCaptainId;
+  final String? teamBWicketKeeperId;
 
   final String createdBy;
 

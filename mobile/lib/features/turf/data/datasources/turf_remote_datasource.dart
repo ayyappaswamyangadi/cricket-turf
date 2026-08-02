@@ -68,4 +68,25 @@ class TurfRemoteDatasource {
       throw ServerException(e.message ?? 'Failed to mark payment paid.');
     }
   }
+
+  Future<void> clearDuesForPlayer(String playerId, String markedPaidBy) async {
+    try {
+      final pending = await _payments
+          .where('playerId', isEqualTo: playerId)
+          .where('status', isEqualTo: 'pending')
+          .get();
+      if (pending.docs.isEmpty) return;
+      final batch = _firestore.batch();
+      for (final doc in pending.docs) {
+        batch.update(doc.reference, {
+          'status': 'paid',
+          'paidAt': FieldValue.serverTimestamp(),
+          'markedPaidBy': markedPaidBy,
+        });
+      }
+      await batch.commit();
+    } on FirebaseException catch (e) {
+      throw ServerException(e.message ?? 'Failed to clear dues.');
+    }
+  }
 }

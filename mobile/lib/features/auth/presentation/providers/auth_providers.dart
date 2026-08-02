@@ -1,3 +1,4 @@
+import 'package:cloud_functions/cloud_functions.dart' hide Result;
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,7 +10,9 @@ import '../../domain/entities/app_user.dart';
 import '../../domain/repositories/auth_repository.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return AuthRepositoryImpl(FirebaseAuthDatasource(fb.FirebaseAuth.instance));
+  return AuthRepositoryImpl(
+    FirebaseAuthDatasource(fb.FirebaseAuth.instance, FirebaseFunctions.instance),
+  );
 });
 
 /// The single source of truth for "who is signed in, with what role" — the
@@ -48,6 +51,27 @@ class AuthController extends AsyncNotifier<void> {
   );
 
   Future<void> signOut() => ref.read(authRepositoryProvider).signOut();
+
+  Future<bool> requestOtp(String email) async {
+    state = const AsyncLoading();
+    final result = await ref.read(authRepositoryProvider).requestOtp(email);
+    return result.when(
+      ok: (_) {
+        state = const AsyncData(null);
+        return true;
+      },
+      err: (failure) {
+        state = AsyncError(failure, StackTrace.current);
+        return false;
+      },
+    );
+  }
+
+  Future<bool> verifyOtp(String email, String code) => _run(
+    () => ref
+        .read(authRepositoryProvider)
+        .verifyOtpAndSignIn(email: email, code: code),
+  );
 
   Future<bool> _run(Future<Result<AppUser>> Function() action) async {
     state = const AsyncLoading();

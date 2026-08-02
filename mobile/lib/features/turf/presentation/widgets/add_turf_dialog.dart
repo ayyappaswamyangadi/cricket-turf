@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/widgets/snack_bar_extensions.dart';
 import '../providers/turf_providers.dart';
 
 Future<void> showAddTurfDialog(BuildContext context, WidgetRef ref) {
@@ -55,9 +56,7 @@ Future<void> showAddTurfDialog(BuildContext context, WidgetRef ref) {
               Navigator.of(context).pop();
               result.when(
                 ok: (_) {},
-                err: (failure) => ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(failure.message))),
+                err: (failure) => context.showSnack(failure.message),
               );
             }
           },

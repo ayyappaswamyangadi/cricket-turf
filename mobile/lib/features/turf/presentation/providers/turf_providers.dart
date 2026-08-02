@@ -14,6 +14,7 @@ final turfRepositoryProvider = Provider<TurfRepository>((ref) {
 });
 
 final turfsProvider = StreamProvider<List<TurfVenue>>((ref) {
+  if (!ref.watch(isSignedInProvider)) return Stream.value(const []);
   return ref.watch(turfRepositoryProvider).watchTurfs();
 });
 
@@ -26,6 +27,7 @@ final myPaymentsProvider = StreamProvider<List<Payment>>((ref) {
 
 /// Admin-only: every payment still pending, across all players.
 final allPendingPaymentsProvider = StreamProvider<List<Payment>>((ref) {
+  if (!ref.watch(isSignedInProvider)) return Stream.value(const []);
   return ref.watch(turfRepositoryProvider).watchAllPendingPayments();
 });
 
@@ -34,6 +36,7 @@ final allPendingPaymentsProvider = StreamProvider<List<Payment>>((ref) {
 /// firebase/functions/src/lib/statistics.ts). The full statistics feature
 /// (leaderboards etc.) lands in M10 — this is just the two turf fields.
 final turfExpenseTotalsProvider = StreamProvider<(num paid, num pending)>((ref) {
+  if (!ref.watch(isSignedInProvider)) return Stream.value((0, 0));
   return FirebaseFirestore.instance
       .collection(FirestorePaths.statistics)
       .doc('overall')

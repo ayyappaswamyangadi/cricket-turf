@@ -32,7 +32,9 @@ function StatCard({ label, value }: { label: string; value: string | number }) {
         <Typography variant="body2" color="text.secondary">
           {label}
         </Typography>
-        <Typography variant="h4">{value}</Typography>
+        <Typography variant="h4" sx={{ wordBreak: "break-word" }}>
+          {value}
+        </Typography>
       </CardContent>
     </Card>
   );
@@ -46,10 +48,13 @@ export default function DashboardPage() {
   const { data: stats } = useStatistics("overall");
 
   const live = matches.filter((m) => m.status === "live" || m.status === "innings_break");
-  const pendingTotal = pendingPayments.reduce((sum, p) => sum + p.amount, 0);
-  const paidTotal = allPayments
-    .filter((p) => p.status === "paid")
-    .reduce((sum, p) => sum + p.amount, 0);
+  // Rounded to avoid floating-point summation artifacts (e.g. 6500.000000000001)
+  // leaking into the stat tile and blowing out its width.
+  const pendingTotal = Math.round(pendingPayments.reduce((sum, p) => sum + p.amount, 0) * 100) / 100;
+  const paidTotal =
+    Math.round(
+      allPayments.filter((p) => p.status === "paid").reduce((sum, p) => sum + p.amount, 0) * 100,
+    ) / 100;
 
   const nameFor = (id: string) => players.find((p) => p.id === id)?.nickname || players.find((p) => p.id === id)?.name || id;
 

@@ -2,11 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/loading_overlay.dart';
+import '../../../../core/widgets/snack_bar_extensions.dart';
+import '../../../auth/domain/entities/app_role.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../live_scoring/domain/scoring_engine/models/recorded_delivery.dart';
+import '../../../live_scoring/domain/scoring_engine/scoring_engine.dart';
+import '../../../live_scoring/domain/scoring_engine/scoring_rule_violation.dart';
 import '../../../live_scoring/presentation/providers/live_scoring_controller.dart';
 import '../../../matches/presentation/providers/match_providers.dart';
 import '../../../players/domain/entities/player.dart';
 import '../../../players/presentation/providers/player_providers.dart';
+import '../../../teams/domain/entities/team.dart';
 import '../../../teams/presentation/providers/team_providers.dart';
 import '../../domain/entities/innings_summary.dart';
 import '../../domain/scorecard_calculator.dart';
@@ -92,63 +98,185 @@ class _InningsView extends ConsumerWidget {
     return summaryAsync.when(
       loading: () => const LoadingOverlay(),
       error: (e, _) => ErrorState(message: '$e'),
-      data: (summary) {
-        if (summary == null) {
-          return const Center(child: Text('This innings hasn\'t started yet.'));
-        }
-        return deliveriesAsync.when(
-          loading: () => const LoadingOverlay(),
-          error: (e, _) => ErrorState(message: '$e'),
-          data: (deliveries) => playersAsync.when(
+      data: (summary) => deliveriesAsync.when(
+        loading: () => const LoadingOverlay(),
+        error: (e, _) => ErrorState(message: '$e'),
+        data: (deliveries) {
+          // `summary` (the innings/{id} doc) can be missing for matches
+          // played before it was reliably created for every innings —
+          // don't let that block the whole screen (including admin's
+          // ability to fix a ball) when the underlying `balls` data is
+          // actually there; _InningsDetail derives everything it needs
+          // from `deliveries` in that case instead.
+          if (summary == null && deliveries.isEmpty) {
+            return const Center(child: Text('This innings hasn\'t started yet.'));
+          }
+          return playersAsync.when(
             loading: () => const LoadingOverlay(),
             error: (e, _) => ErrorState(message: '$e'),
             data: (players) {
               final byId = {for (final p in players) p.id: p};
-              return _InningsDetail(summary: summary, deliveries: deliveries, playersById: byId);
+              return _InningsDetail(
+                matchId: matchId,
+                inningsId: inningsId,
+                summary: summary,
+                deliveries: deliveries,
+                playersById: byId,
+              );
             },
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
 
 class _InningsDetail extends ConsumerWidget {
   const _InningsDetail({
+    required this.matchId,
+    required this.inningsId,
     required this.summary,
     required this.deliveries,
     required this.playersById,
   });
 
-  final InningsSummary summary;
+  final String matchId;
+  final String inningsId;
+  // Null for matches played before every innings reliably got its own
+  // innings/{id} doc — build() below falls back to deriving everything
+  // it needs straight from `deliveries` instead, rather than blocking
+  // the whole screen (including admin's ability to fix a ball) on it.
+  final InningsSummary? summary;
   final List<RecordedDelivery> deliveries;
   final Map<String, Player> playersById;
 
+  /// Parses the innings number from the doc id convention
+  /// `${matchId}_${inningsNo}` — only needed as a fallback when
+  /// [summary] (which normally carries this) is missing.
+  int get _inningsNoFromId => int.tryParse(inningsId.split('_').last) ?? 1;
+
+  /// Admin-only, any over, even after the match has completed — see
+  /// editHistoricalDeliveryRuns's doc for what this doesn't retroactively
+  /// fix (stats/turf/bets already settled from the pre-correction score).
+  Future<void> _handleEditBall(
+    BuildContext context,
+    WidgetRef ref,
+    RecordedDelivery delivery,
+    int totalOvers,
+    int maxWickets,
+    int? target,
+  ) async {
+    final recordedBy = ref.read(authStateProvider).valueOrNull?.uid;
+    if (recordedBy == null) return;
+
+    final newRuns = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('Correct ${delivery.overBallLabel}\'s runs'),
+        children: [0, 1, 2, 3, 4, 6]
+            .map(
+              (r) => SimpleDialogOption(
+                onPressed: () => Navigator.of(context).pop(r),
+                child: Text('$r run${r == 1 ? '' : 's'}'),
+              ),
+            )
+            .toList(),
+      ),
+    );
+    if (newRuns == null || newRuns == delivery.event.runsOffBat) return;
+
+    try {
+      await editHistoricalDeliveryRuns(
+        ref: ref,
+        matchId: matchId,
+        inningsId: inningsId,
+        inningsNo: summary?.inningsNo ?? _inningsNoFromId,
+        totalOvers: totalOvers,
+        maxWickets: maxWickets,
+        target: target,
+        deliveries: deliveries,
+        overNumber: delivery.overNumber,
+        ballInOverSeq: delivery.ballInOverSeq,
+        rebowlSeq: delivery.rebowlSeq,
+        newRuns: newRuns,
+        recordedBy: recordedBy,
+      );
+      if (!context.mounted) return;
+      context.showSnack('${delivery.overBallLabel} corrected to $newRuns run(s).');
+    } on ScoringRuleViolation catch (e) {
+      if (context.mounted) {
+        context.showSnack(e.message);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final battingTeam = ref.watch(teamProvider(summary.battingTeamId));
+    final matchAsync = ref.watch(matchProvider(matchId));
+    final match = matchAsync.valueOrNull;
+    final isAdmin = ref.watch(currentRoleProvider) == AppRole.admin;
+
+    final battingTeamId = summary?.battingTeamId ??
+        (match == null
+            ? null
+            : (_inningsNoFromId == 1
+                ? match.battingFirstTeamId
+                : (match.battingFirstTeamId == match.teamAId
+                    ? match.teamBId
+                    : match.teamAId)));
+    final battingTeam = battingTeamId == null
+        ? const AsyncValue<Team?>.data(null)
+        : ref.watch(teamProvider(battingTeamId));
+
     final battingEntries = ScorecardCalculator.battingScorecard(deliveries);
     final bowlingEntries = ScorecardCalculator.bowlingFigures(deliveries);
     final fow = ScorecardCalculator.fallOfWickets(deliveries);
+
+    final squadSize = battingTeam.valueOrNull?.playerIds.length ?? 11;
+    final maxWickets = squadSize > 1 ? squadSize - 1 : 1;
+
+    // Same math as the summary doc would have — just replayed from the
+    // raw balls client-side when that doc doesn't exist.
+    final fallbackState = summary == null
+        ? ScoringEngine.replay(
+            inningsNo: _inningsNoFromId,
+            totalOvers: match?.overs ?? 20,
+            deliveries: deliveries,
+            maxWickets: maxWickets,
+          ).state
+        : null;
+
+    final runs = summary?.runs ?? fallbackState!.runs;
+    final wickets = summary?.wickets ?? fallbackState!.wickets;
+    final overDisplay = summary?.overDisplay ?? fallbackState!.overDisplay;
+    final currentRunRate = summary?.currentRunRate ?? fallbackState!.currentRunRate;
+    final extrasTotal = summary?.extrasTotal ??
+        (fallbackState!.extras.wides +
+            fallbackState.extras.noBalls +
+            fallbackState.extras.byes +
+            fallbackState.extras.legByes);
+    final target = summary?.target;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         battingTeam.when(
           data: (t) => Text(
-            '${t?.name ?? ''} ${summary.runs}/${summary.wickets}',
+            '${t?.name ?? ''} $runs/$wickets',
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           loading: () => const SizedBox.shrink(),
           error: (e, _) => const SizedBox.shrink(),
         ),
-        Text('${summary.overDisplay} overs • CRR ${summary.currentRunRate.toStringAsFixed(2)} '
-            '• Extras ${summary.extrasTotal}'),
-        if (summary.target != null)
+        Text(
+          '$overDisplay overs • CRR ${currentRunRate.toStringAsFixed(2)} '
+          '• Extras $extrasTotal',
+        ),
+        if (target != null)
           Text(
-            'Target ${summary.target} • Need ${summary.requiredRuns} off '
-            '${summary.ballsRemaining} balls (RRR '
-            '${summary.requiredRunRate?.toStringAsFixed(2)})',
+            'Target $target • Need ${summary!.requiredRuns} off '
+            '${summary!.ballsRemaining} balls (RRR '
+            '${summary!.requiredRunRate?.toStringAsFixed(2)})',
           ),
         const SizedBox(height: 16),
         Text('Batting', style: Theme.of(context).textTheme.titleMedium),
@@ -165,7 +293,13 @@ class _InningsDetail extends ConsumerWidget {
         const SizedBox(height: 24),
         Text('Ball by ball', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        BallTimeline(deliveries: deliveries),
+        BallTimeline(
+          deliveries: deliveries,
+          playersById: playersById,
+          onTapBall: !isAdmin || match == null
+              ? null
+              : (d) => _handleEditBall(context, ref, d, match.overs, maxWickets, target),
+        ),
       ],
     );
   }

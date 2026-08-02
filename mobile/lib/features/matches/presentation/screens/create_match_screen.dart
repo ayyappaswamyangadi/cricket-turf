@@ -5,12 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/loading_overlay.dart';
-import '../../../auth/domain/entities/app_role.dart';
+import '../../../../core/widgets/snack_bar_extensions.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../players/domain/entities/player.dart';
 import '../../../players/presentation/providers/player_providers.dart';
 import '../../../turf/domain/entities/turf_venue.dart';
 import '../../../turf/presentation/providers/turf_providers.dart';
+import '../../../players/presentation/widgets/add_player_dialog.dart';
 import '../../domain/entities/new_match_input.dart';
 import '../../domain/team_selection/team_selection_state.dart';
 import '../providers/create_match_controller.dart';
@@ -34,8 +35,28 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
 
   DateTime _date = DateTime.now();
   String? _turfId;
-  String? _umpireId;
   TeamSelectionState _selection = const TeamSelectionState();
+  // Most-recently-added id first — lets newly created guest players show
+  // up at the top of "Select players" instead of wherever they land
+  // alphabetically.
+  final List<String> _recentlyAddedPlayerIds = [];
+
+  Future<void> _addPlayer() async {
+    final id = await showAddPlayerDialog(context, ref);
+    if (id != null) {
+      setState(() => _recentlyAddedPlayerIds.insert(0, id));
+    }
+  }
+
+  List<Player> _orderedForDisplay(List<Player> players) {
+    final byId = {for (final p in players) p.id: p};
+    final ordered = <Player>[
+      for (final id in _recentlyAddedPlayerIds)
+        if (byId[id] != null) byId[id]!,
+    ];
+    final remaining = players.where((p) => !_recentlyAddedPlayerIds.contains(p.id));
+    return [...ordered, ...remaining];
+  }
 
   @override
   void dispose() {
@@ -63,15 +84,8 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
       _showError('Select a turf.');
       return;
     }
-    if (_umpireId == null) {
-      _showError('Assign an umpire.');
-      return;
-    }
     if (!_selection.isValid) {
-      _showError(
-        'Both teams need at least one player and a captain, vice captain, '
-        'and wicket keeper.',
-      );
+      _showError('Both teams need at least one player and a captain.');
       return;
     }
 
@@ -84,17 +98,16 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
       venue: _venueController.text.trim(),
       turfId: _turfId!,
       overs: int.parse(_oversController.text),
-      umpireId: _umpireId!,
       teamAName: _teamAName.text.trim(),
       teamAPlayerIds: _selection.teamAPlayerIds.toList(),
       teamACaptainId: _selection.teamACaptainId!,
-      teamAViceCaptainId: _selection.teamAViceCaptainId!,
-      teamAWicketKeeperId: _selection.teamAWicketKeeperId!,
+      teamAViceCaptainId: _selection.teamAViceCaptainId,
+      teamAWicketKeeperId: _selection.teamAWicketKeeperId,
       teamBName: _teamBName.text.trim(),
       teamBPlayerIds: _selection.teamBPlayerIds.toList(),
       teamBCaptainId: _selection.teamBCaptainId!,
-      teamBViceCaptainId: _selection.teamBViceCaptainId!,
-      teamBWicketKeeperId: _selection.teamBWicketKeeperId!,
+      teamBViceCaptainId: _selection.teamBViceCaptainId,
+      teamBWicketKeeperId: _selection.teamBWicketKeeperId,
       createdBy: createdBy,
     );
 
@@ -102,12 +115,15 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
         .read(createMatchControllerProvider.notifier)
         .submit(input);
     if (matchId != null && mounted) {
-      context.go(RouteNames.matchDetailPath(matchId));
+      // pushReplacement, not go — keeps whatever screen this was pushed
+      // from (matches list / home) as the back target instead of
+      // clearing the whole nav stack.
+      context.pushReplacement(RouteNames.matchDetailPath(matchId));
     }
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    context.showSnack(message);
   }
 
   @override
@@ -127,9 +143,6 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
         loading: () => const LoadingOverlay(),
         error: (e, _) => ErrorState(message: '$e'),
         data: (players) {
-          final eligibleUmpires = players
-              .where((p) => p.role == AppRole.umpire || p.role == AppRole.admin)
-              .toList();
           final teamAPlayers = players
               .where((p) => _selection.teamAPlayerIds.contains(p.id))
               .toList();
@@ -185,33 +198,29 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
                     return (n == null || n <= 0) ? 'Enter a valid over count' : null;
                   },
                 ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: _umpireId,
-                  decoration: const InputDecoration(labelText: 'Umpire'),
-                  items: eligibleUmpires
-                      .map(
-                        (p) => DropdownMenuItem(
-                          value: p.id,
-                          child: Text(p.displayName),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (id) => setState(() => _umpireId = id),
-                ),
                 const SizedBox(height: 24),
-                Text(
-                  'Select players',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Select players',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    TextButton.icon(
+                      onPressed: _addPlayer,
+                      icon: const Icon(Icons.person_add_outlined),
+                      label: const Text('Add player'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
-                ...players.map(
-                  (p) => PlayerAssignmentTile(
-                    player: p,
-                    assignedSide: _selection.assignedSide(p.id),
-                    onToggle: (side) =>
-                        setState(() => _selection = _selection.toggle(p.id, side)),
-                  ),
+                _PlayerSelectionTabs(
+                  allPlayers: _orderedForDisplay(players),
+                  teamAPlayers: teamAPlayers,
+                  teamBPlayers: teamBPlayers,
+                  assignedSide: _selection.assignedSide,
+                  onToggle: (playerId, side) =>
+                      setState(() => _selection = _selection.toggle(playerId, side)),
                 ),
                 const SizedBox(height: 24),
                 Text('Team A', style: Theme.of(context).textTheme.titleMedium),
@@ -220,16 +229,8 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
                   teamNameController: _teamAName,
                   teamPlayers: teamAPlayers,
                   captainId: _selection.teamACaptainId,
-                  viceCaptainId: _selection.teamAViceCaptainId,
-                  wicketKeeperId: _selection.teamAWicketKeeperId,
                   onCaptainChanged: (id) =>
                       setState(() => _selection = _selection.setCaptain('A', id)),
-                  onViceCaptainChanged: (id) => setState(
-                    () => _selection = _selection.setViceCaptain('A', id),
-                  ),
-                  onWicketKeeperChanged: (id) => setState(
-                    () => _selection = _selection.setWicketKeeper('A', id),
-                  ),
                 ),
                 const SizedBox(height: 24),
                 Text('Team B', style: Theme.of(context).textTheme.titleMedium),
@@ -238,16 +239,8 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
                   teamNameController: _teamBName,
                   teamPlayers: teamBPlayers,
                   captainId: _selection.teamBCaptainId,
-                  viceCaptainId: _selection.teamBViceCaptainId,
-                  wicketKeeperId: _selection.teamBWicketKeeperId,
                   onCaptainChanged: (id) =>
                       setState(() => _selection = _selection.setCaptain('B', id)),
-                  onViceCaptainChanged: (id) => setState(
-                    () => _selection = _selection.setViceCaptain('B', id),
-                  ),
-                  onWicketKeeperChanged: (id) => setState(
-                    () => _selection = _selection.setWicketKeeper('B', id),
-                  ),
                 ),
                 const SizedBox(height: 32),
                 FilledButton(
@@ -267,6 +260,99 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+/// "All" (every active player, newly-added ones pinned to the top) plus
+/// one tab per team, so reviewing who's on which side doesn't mean
+/// scrolling through the full roster. Add/remove both work from any tab
+/// via the same PlayerAssignmentTile (its A/B chips and the X button
+/// that appears once assigned).
+class _PlayerSelectionTabs extends StatelessWidget {
+  const _PlayerSelectionTabs({
+    required this.allPlayers,
+    required this.teamAPlayers,
+    required this.teamBPlayers,
+    required this.assignedSide,
+    required this.onToggle,
+  });
+
+  final List<Player> allPlayers;
+  final List<Player> teamAPlayers;
+  final List<Player> teamBPlayers;
+  final String? Function(String playerId) assignedSide;
+  final void Function(String playerId, String side) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 360,
+      child: DefaultTabController(
+        length: 3,
+        child: Column(
+          children: [
+            TabBar(
+              tabs: [
+                const Tab(text: 'All'),
+                Tab(text: 'Team A (${teamAPlayers.length})'),
+                Tab(text: 'Team B (${teamBPlayers.length})'),
+              ],
+            ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _PlayerList(
+                    players: allPlayers,
+                    assignedSide: assignedSide,
+                    onToggle: onToggle,
+                  ),
+                  _PlayerList(
+                    players: teamAPlayers,
+                    assignedSide: assignedSide,
+                    onToggle: onToggle,
+                  ),
+                  _PlayerList(
+                    players: teamBPlayers,
+                    assignedSide: assignedSide,
+                    onToggle: onToggle,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayerList extends StatelessWidget {
+  const _PlayerList({
+    required this.players,
+    required this.assignedSide,
+    required this.onToggle,
+  });
+
+  final List<Player> players;
+  final String? Function(String playerId) assignedSide;
+  final void Function(String playerId, String side) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    if (players.isEmpty) {
+      return const Center(child: Text('No players here yet.'));
+    }
+    return ListView.builder(
+      itemCount: players.length,
+      itemBuilder: (context, index) {
+        final p = players[index];
+        return PlayerAssignmentTile(
+          player: p,
+          assignedSide: assignedSide(p.id),
+          onToggle: (side) => onToggle(p.id, side),
+        );
+      },
     );
   }
 }

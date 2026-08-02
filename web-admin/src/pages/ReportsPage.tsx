@@ -8,6 +8,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TableRow,
   TextField,
@@ -193,26 +194,28 @@ export default function ReportsPage() {
               Export Excel
             </Button>
           </Box>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                {report.columns.map((c) => (
-                  <TableCell key={c}>{c}</TableCell>
-                ))}
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {report.rows.map((row, i) => (
-                // eslint-disable-next-line react/no-array-index-key
-                <TableRow key={i}>
-                  {row.map((cell, j) => (
-                    // eslint-disable-next-line react/no-array-index-key
-                    <TableCell key={j}>{cell}</TableCell>
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  {report.columns.map((c) => (
+                    <TableCell key={c}>{c}</TableCell>
                   ))}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {report.rows.map((row, i) => (
+                  // eslint-disable-next-line react/no-array-index-key
+                  <TableRow key={i}>
+                    {row.map((cell, j) => (
+                      // eslint-disable-next-line react/no-array-index-key
+                      <TableCell key={j}>{cell}</TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </>
       )}
     </Box>

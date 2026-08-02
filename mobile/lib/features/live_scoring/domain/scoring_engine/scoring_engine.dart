@@ -28,6 +28,7 @@ class ScoringEngine {
     required this.inningsNo,
     required this.totalOvers,
     this.target,
+    this.maxWickets = 10,
   });
 
   /// Rebuilds an engine from an already-recorded delivery log — e.g. after
@@ -40,11 +41,13 @@ class ScoringEngine {
     required int totalOvers,
     required List<RecordedDelivery> deliveries,
     int? target,
+    int maxWickets = 10,
   }) {
     final engine = ScoringEngine(
       inningsNo: inningsNo,
       totalOvers: totalOvers,
       target: target,
+      maxWickets: maxWickets,
     );
     for (final delivery in deliveries) {
       engine._deliveries.add(delivery);
@@ -70,6 +73,11 @@ class ScoringEngine {
   final int inningsNo;
   final int totalOvers;
   final int? target;
+  /// All out once wickets reach this many — the batting squad's playerIds
+  /// count minus one, not a hardcoded 10, so turf sides with fewer than
+  /// 11 players still end their innings correctly (see
+  /// LiveScoringController.build's maxWickets computation).
+  final int maxWickets;
 
   final List<RecordedDelivery> _deliveries = [];
   String? _strikerId;
@@ -91,6 +99,24 @@ class ScoringEngine {
   String? get currentStrikerId => _strikerId;
   String? get currentNonStrikerId => _nonStrikerId;
   String? get currentBowlerId => _currentBowlerId;
+
+  /// Swaps out a batsman currently at the crease — injury, cramps, or any
+  /// other emergency — for a replacement. Unlike [applyDelivery], this
+  /// does not consume a ball or count as a dismissal: it only changes
+  /// which two ids [applyDelivery] stamps onto the *next* delivery, so
+  /// (like [setOpeners]/[setBowler]) it only becomes durable once that
+  /// next ball is recorded.
+  void substituteBatsman({required String outgoingId, required String incomingId}) {
+    if (_strikerId == outgoingId) {
+      _strikerId = incomingId;
+    } else if (_nonStrikerId == outgoingId) {
+      _nonStrikerId = incomingId;
+    } else {
+      throw const ScoringRuleViolation(
+        'Only the two batsmen currently at the crease can be substituted.',
+      );
+    }
+  }
 
   /// Commits one delivery. Throws [ScoringRuleViolation] if the innings has
   /// already ended, or if openers/bowler haven't been set yet.
@@ -147,6 +173,77 @@ class ScoringEngine {
       overCompleted: overSummary,
       inningsCompleted: state.isInningsComplete,
     );
+  }
+
+  /// Corrects a previously-recorded normal delivery's run count (a
+  /// mis-tapped 1 that should have been a 4, say) — deliberately narrow:
+  /// this can't convert a ball to/from a wide/no-ball/bye/wicket, since
+  /// that would change its legality and renumber every later delivery's
+  /// over/ball/rebowl slot (and thus its Firestore doc id), a much bigger
+  /// operation than "fix the runs".
+  ///
+  /// Everything from the edited ball onward is re-simulated through
+  /// [applyDelivery] (not just left with its originally-recorded
+  /// strikerId/nonStrikerId) so a run-count change that flips odd/even
+  /// parity correctly cascades: if ball 2 turns out to have been a 2 (no
+  /// strike rotation) instead of a 1 (rotates), everything credited to
+  /// "whoever was on strike" from ball 3 onward shifts to match, exactly
+  /// as it would have if the correct value had been entered originally.
+  /// If a later delivery in a second innings turns out to have been
+  /// bowled after the corrected chase was already won, it's dropped —
+  /// balls that shouldn't have been bowled don't count.
+  ///
+  /// Returns the full corrected delivery list — the caller is
+  /// responsible for persisting whichever of these differ from what's
+  /// currently stored (their identity fields are unchanged, so this is
+  /// always an overwrite of existing docs, never a doc-id change).
+  List<RecordedDelivery> replayWithCorrectedRuns({
+    required int overNumber,
+    required int ballInOverSeq,
+    required int rebowlSeq,
+    required int newRuns,
+  }) {
+    final editIndex = _deliveries.indexWhere(
+      (d) =>
+          d.overNumber == overNumber &&
+          d.ballInOverSeq == ballInOverSeq &&
+          d.rebowlSeq == rebowlSeq,
+    );
+    if (editIndex == -1) {
+      throw const ScoringRuleViolation('That delivery was not found.');
+    }
+    final target = _deliveries[editIndex];
+    if (target.outcome != BallOutcome.dot && target.outcome != BallOutcome.runs) {
+      throw const ScoringRuleViolation(
+        'Only a normal delivery\'s runs can be edited this way — not a wide, '
+        'no-ball, bye, leg bye, or wicket.',
+      );
+    }
+
+    final before = _deliveries.sublist(0, editIndex);
+    final after = _deliveries.sublist(editIndex);
+
+    final scratch = ScoringEngine(
+      inningsNo: inningsNo,
+      totalOvers: totalOvers,
+      target: this.target,
+      maxWickets: maxWickets,
+    );
+    scratch._deliveries.addAll(before);
+    // The edited ball's own recorded striker/non-striker/bowler is
+    // already-correct pre-delivery state (it was captured live when
+    // originally bowled) — trust it directly rather than re-deriving it
+    // from `before`, which sidesteps having to special-case an edit that
+    // lands exactly on an over boundary.
+    scratch.setOpeners(strikerId: target.strikerId, nonStrikerId: target.nonStrikerId);
+    scratch._currentBowlerId = target.bowlerId;
+
+    for (var i = 0; i < after.length; i++) {
+      if (scratch.state.isInningsComplete) break;
+      final event = i == 0 ? BallEvent.runs(newRuns) : after[i].event;
+      scratch.applyDelivery(event);
+    }
+    return scratch._deliveries;
   }
 
   ({int overNumber, int ballInOverSeq, int rebowlSeq}) _nextSlot() {
@@ -257,7 +354,7 @@ class ScoringEngine {
         .toList()
       ..sort((a, b) => a.overNumber.compareTo(b.overNumber));
 
-    final status = (wickets >= 10 || legalBallsBowled >= totalOvers * 6)
+    final status = (wickets >= maxWickets || legalBallsBowled >= totalOvers * 6)
         ? InningsStatus.completed
         : InningsStatus.inProgress;
 
@@ -268,6 +365,7 @@ class ScoringEngine {
       overs: overs,
       runs: runs,
       wickets: wickets,
+      maxWickets: maxWickets,
       legalBallsBowled: legalBallsBowled,
       extras: ExtrasBreakdown(
         wides: wides,
