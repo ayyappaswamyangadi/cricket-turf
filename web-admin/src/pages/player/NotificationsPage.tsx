@@ -9,6 +9,7 @@ import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalance
 import CasinoOutlinedIcon from "@mui/icons-material/CasinoOutlined";
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import { useNotifications, useUnreadNotificationCount } from "../../hooks/useNotifications";
+import { formatTimestampDateTime } from "../../lib/dateFormat";
 import { playerRoutes } from "../../routes";
 
 const icons: Record<string, typeof EventAvailableOutlinedIcon> = {
@@ -59,7 +60,7 @@ export default function NotificationsPage() {
               secondary={n.body}
             />
             <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap", ml: 2 }}>
-              {n.createdAt.toDate().toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+              {formatTimestampDateTime(n.createdAt)}
             </Typography>
           </ListItemButton>
         );

@@ -62,6 +62,7 @@ export type MatchStatus =
   | "toss_pending"
   | "live"
   | "innings_break"
+  | "paused"
   | "completed"
   | "abandoned";
 
@@ -86,6 +87,12 @@ export interface Match {
   toss: { winnerTeamId: string; decision: "bat" | "bowl" } | null;
   battingFirstTeamId: string | null;
   currentInningsNo: 1 | 2 | null;
+  /** Set once, the first time the match goes `live` (recordToss) — the
+   * clock useLiveScoring checks elapsed time against to auto-pause a
+   * match that's run long, and resets on every admin restart so a
+   * restarted match gets a fresh hour rather than pausing again
+   * immediately. */
+  liveStartedAt: Timestamp | null;
   result: MatchResult | null;
   turfHoursPlayed: number | null;
   turfCostTotal: number | null;

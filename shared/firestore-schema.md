@@ -82,10 +82,11 @@ Match-scoped roster (Team A / Team B for one specific match, not a persistent cl
 | `teamAId` / `teamBId` | string | ref → `teams/{teamId}` |
 | `playerIds` | string[] | union of all players playing, used for turf split |
 | `umpireId` | string | |
-| `status` | `"scheduled" \| "toss_pending" \| "live" \| "innings_break" \| "completed" \| "abandoned"` | |
+| `status` | `"scheduled" \| "toss_pending" \| "live" \| "innings_break" \| "paused" \| "completed" \| "abandoned"` | `paused`: web-admin only so far (mobile doesn't set/expect it yet; its `MatchStatus.fromValue` falls back to `scheduled` for unrecognized wire values, so it won't crash, just mislabel) — auto-set by useLiveScoring's client-side watchdog when a match has been `live` for over an hour. Only admin may write `status` away from `paused` (see firestore.rules), i.e. the umpire cannot self-resume. |
 | `toss` | `{ winnerTeamId, decision: "bat"\|"bowl" } \| null` | |
 | `battingFirstTeamId` | string \| null | |
 | `currentInningsNo` | `1 \| 2 \| null` | |
+| `liveStartedAt` | Timestamp \| null | set when `status` first becomes `live` (recordToss), reset on every admin restart of a paused match — the baseline useLiveScoring's hour watchdog checks elapsed time against. |
 | `result.winnerTeamId` | string \| null | **[Function-only]** |
 | `result.margin` | string | **[Function-only]** e.g. "won by 24 runs" |
 | `result.playerOfMatchId` | string \| null | **[Function-only]** |

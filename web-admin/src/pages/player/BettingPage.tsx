@@ -1,6 +1,7 @@
 import { List, ListItem, ListItemText, Typography } from "@mui/material";
 import { useMyBets } from "../../hooks/useMyBets";
 import { useAuth } from "../../hooks/useAuth";
+import { formatTimestampWithHint } from "../../lib/dateFormat";
 
 /** Every bet the signed-in player has taken part in, with settlement
  * status once the match ends — mirrors mobile's betting_history_screen.dart. */
@@ -28,7 +29,7 @@ export default function BettingPage() {
           <ListItem key={bet.id} divider>
             <ListItemText
               primary={`₹${bet.amountPerPlayer} — picked Team ${myPick}`}
-              secondary={bet.createdAt.toDate().toLocaleDateString()}
+              secondary={formatTimestampWithHint(bet.createdAt)}
             />
             <Typography variant="body2">
               {myStatus

@@ -44,6 +44,7 @@ export async function createMatch(input: NewMatchInput): Promise<string> {
     toss: null,
     battingFirstTeamId: null,
     currentInningsNo: null,
+    liveStartedAt: null,
     result: null,
     turfHoursPlayed: null,
     turfCostTotal: null,

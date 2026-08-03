@@ -26,6 +26,7 @@ import { useAuth } from "../hooks/useAuth";
 import { createMatch } from "../hooks/useCreateMatch";
 import { createGuestPlayer } from "../hooks/useCreatePlayer";
 import { displayName } from "../lib/playerName";
+import { DATE_FORMAT_HINT } from "../lib/dateFormat";
 import type { Player } from "../types/firestore";
 
 type Side = "A" | "B";
@@ -328,7 +329,7 @@ export default function CreateMatchForm({ onCreated }: { onCreated: (matchId: st
       <Stack spacing={2}>
         <TextField label="Match name" value={name} onChange={(e) => setName(e.target.value)} required />
         <TextField
-          label="Date"
+          label={`Date ${DATE_FORMAT_HINT}`}
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}

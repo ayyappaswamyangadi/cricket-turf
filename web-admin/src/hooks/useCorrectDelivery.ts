@@ -22,7 +22,7 @@ export function useCorrectDelivery() {
     matchId: string,
     inningsId: string,
     deliveries: Delivery[],
-    options: { totalOvers: number; maxWickets: number },
+    options: { totalOvers: number; maxWickets: number; target?: number | null },
     edit: { overNumber: number; ballInOverSeq: number; rebowlSeq: number; newRuns: number },
   ) => {
     const editIndex = deliveries.findIndex(

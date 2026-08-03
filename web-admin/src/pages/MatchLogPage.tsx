@@ -16,6 +16,9 @@ import {
   DialogTitle,
   Divider,
   Link,
+  List,
+  ListItemButton,
+  ListItemText,
   MenuItem,
   Snackbar,
   Stack,
@@ -30,18 +33,35 @@ import {
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/EditOutlined";
 import DeleteIcon from "@mui/icons-material/DeleteOutlined";
+import SportsCricketIcon from "@mui/icons-material/SportsCricket";
+import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutlineOutlined";
+import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import { useMatchLog } from "../hooks/useMatchLog";
 import { usePlayers } from "../hooks/usePlayers";
 import { useUpdateMatch } from "../hooks/useUpdateMatch";
 import { useDeleteMatch } from "../hooks/useDeleteMatch";
+import { useAuth } from "../hooks/useAuth";
+import { useTransferUmpire } from "../hooks/useTransferUmpire";
+import { useUpdateToss } from "../hooks/useUpdateToss";
+import { useUpdateTeam } from "../hooks/useUpdateTeam";
+import { useRestartMatch } from "../hooks/useRestartMatch";
+import { isLive } from "../lib/matchStatus";
+import { displayName } from "../lib/playerName";
+import {
+  DATE_FORMAT_HINT,
+  formatTimestampDateTime,
+  formatTimestampWithHint,
+} from "../lib/dateFormat";
+import { liveScoringRoutes } from "../routes";
 import InningsScorecard from "../components/InningsScorecard";
-import type { Team } from "../types/firestore";
+import type { Player, Team } from "../types/firestore";
 
 const statusColor: Record<string, "default" | "success" | "warning" | "error"> = {
   scheduled: "default",
   toss_pending: "warning",
   live: "error",
   innings_break: "warning",
+  paused: "error",
   completed: "success",
   abandoned: "default",
 };
@@ -64,6 +84,13 @@ export default function MatchLogPage() {
   const { data: players } = usePlayers();
   const updateMatch = useUpdateMatch();
   const deleteMatch = useDeleteMatch();
+  const { user } = useAuth();
+  const transferUmpire = useTransferUmpire();
+  const updateToss = useUpdateToss();
+  const updateTeam = useUpdateTeam();
+  const restartMatch = useRestartMatch();
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [restarting, setRestarting] = useState(false);
 
   const nameOf = (playerId: string | null | undefined) => {
     if (!playerId) return "—";
@@ -86,6 +113,10 @@ export default function MatchLogPage() {
   const [winnerTeamId, setWinnerTeamId] = useState<string>("");
   const [margin, setMargin] = useState("");
   const [playerOfMatchId, setPlayerOfMatchId] = useState<string>("");
+  const [tossWinnerTeamId, setTossWinnerTeamId] = useState<string>("");
+  const [tossDecision, setTossDecision] = useState<"bat" | "bowl" | "">("");
+  const [teamAName, setTeamAName] = useState("");
+  const [teamBName, setTeamBName] = useState("");
 
   const m = match.data;
 
@@ -98,11 +129,22 @@ export default function MatchLogPage() {
     setWinnerTeamId(m.result?.winnerTeamId ?? "");
     setMargin(m.result?.margin ?? "");
     setPlayerOfMatchId(m.result?.playerOfMatchId ?? "");
+    setTossWinnerTeamId(m.toss?.winnerTeamId ?? "");
+    setTossDecision(m.toss?.decision ?? "");
   }, [m]);
+
+  useEffect(() => {
+    if (teamA.data) setTeamAName(teamA.data.name);
+    if (teamB.data) setTeamBName(teamB.data.name);
+  }, [teamA.data, teamB.data]);
 
   const allMatchPlayers = useMemo(
     () => [...(teamA.data?.playerIds ?? []), ...(teamB.data?.playerIds ?? [])],
     [teamA.data, teamB.data],
+  );
+  const transferCandidates = useMemo(
+    () => players.filter((p) => allMatchPlayers.includes(p.id) && p.id !== m?.umpireId),
+    [players, allMatchPlayers, m?.umpireId],
   );
 
   if (loading) {
@@ -129,6 +171,18 @@ export default function MatchLogPage() {
           ? { winnerTeamId, margin: margin.trim(), playerOfMatchId: playerOfMatchId || null }
           : null,
       });
+      if (tossWinnerTeamId && tossDecision) {
+        await updateToss(m.id, m.teamAId, m.teamBId, {
+          winnerTeamId: tossWinnerTeamId,
+          decision: tossDecision,
+        });
+      }
+      if (teamA.data && teamAName.trim() && teamAName.trim() !== teamA.data.name) {
+        await updateTeam(teamA.data.id, teamAName.trim());
+      }
+      if (teamB.data && teamBName.trim() && teamBName.trim() !== teamB.data.name) {
+        await updateTeam(teamB.data.id, teamBName.trim());
+      }
       setEditing(false);
       setSnack({ message: "Match updated.", severity: "success" });
     } catch (e) {
@@ -153,6 +207,34 @@ export default function MatchLogPage() {
       });
       setDeleting(false);
       setDeleteOpen(false);
+    }
+  };
+
+  const handleTransfer = async (p: Player) => {
+    setTransferOpen(false);
+    if (!user) return;
+    try {
+      await transferUmpire(m.id, p.id, user.uid);
+    } catch (e) {
+      setSnack({
+        message: e instanceof Error ? e.message : "Failed to transfer umpiring.",
+        severity: "error",
+      });
+    }
+  };
+
+  const handleRestart = async () => {
+    setRestarting(true);
+    try {
+      await restartMatch(m.id);
+      setSnack({ message: "Match restarted.", severity: "success" });
+    } catch (e) {
+      setSnack({
+        message: e instanceof Error ? e.message : "Failed to restart the match.",
+        severity: "error",
+      });
+    } finally {
+      setRestarting(false);
     }
   };
 
@@ -184,12 +266,73 @@ export default function MatchLogPage() {
         </Button>
       </Box>
 
-      {!editing ? (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          {m.venue} • {m.date?.toDate().toLocaleDateString()} • {m.overs} overs • created by{" "}
-          {nameOf(m.createdBy)} on {m.createdAt?.toDate().toLocaleString() ?? "—"}
+      {!editing && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          {m.venue} • {formatTimestampWithHint(m.date)} • {m.overs} overs • created by{" "}
+          {nameOf(m.createdBy)} on {formatTimestampDateTime(m.createdAt)}
         </Typography>
-      ) : (
+      )}
+
+      {m.status === "paused" && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          This match has been running for over an hour and has been paused. Ask admin to restart the match.
+        </Alert>
+      )}
+
+      {/* Admin can always toss/score/transfer — mirrors mobile's canScore
+          (authUser.role == admin), and matches firestore.rules' isAdmin()
+          bypass on every write these actions make. Admins never see
+          player/MatchDetailPage.tsx (PlayerLayout redirects them to
+          /admin), so this is their only entry point to these actions. */}
+      <Stack direction="row" spacing={1.5} sx={{ mb: 3, flexWrap: "wrap" }}>
+        {m.status === "scheduled" && (
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<SportsCricketIcon />}
+            onClick={() => navigate(liveScoringRoutes.toss(m.id))}
+          >
+            Start toss
+          </Button>
+        )}
+        {isLive(m) && (
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<PlayCircleOutlineIcon />}
+            onClick={() => navigate(liveScoringRoutes.score(m.id))}
+          >
+            Continue scoring
+          </Button>
+        )}
+        {/* Only admin may restart a paused match — not even the assigned
+            umpire, matching firestore.rules' block on that transition.
+            Admin always lands here (never the player-side MatchDetailPage). */}
+        {m.status === "paused" && (
+          <Button
+            variant="contained"
+            size="small"
+            color="error"
+            startIcon={<PlayCircleOutlineIcon />}
+            disabled={restarting}
+            onClick={handleRestart}
+          >
+            {restarting ? "Restarting…" : "Restart match"}
+          </Button>
+        )}
+        {m.status !== "completed" && (
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<SwapHorizIcon />}
+            onClick={() => setTransferOpen(true)}
+          >
+            Transfer umpiring
+          </Button>
+        )}
+      </Stack>
+
+      {editing && (
         <Card sx={{ mb: 3 }}>
           <CardContent>
             <Typography variant="overline" color="text.secondary" sx={{ mb: 1, display: "block" }}>
@@ -209,7 +352,7 @@ export default function MatchLogPage() {
                 onChange={(e) => setVenue(e.target.value)}
               />
               <TextField
-                label="Date"
+                label={`Date ${DATE_FORMAT_HINT}`}
                 type="date"
                 size="small"
                 value={date}
@@ -225,6 +368,59 @@ export default function MatchLogPage() {
                 sx={{ width: 100 }}
               />
             </Stack>
+            <Typography variant="overline" color="text.secondary" sx={{ mb: 1, display: "block" }}>
+              Team names
+            </Typography>
+            <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", mb: 2 }}>
+              <TextField
+                label="Team A name"
+                size="small"
+                value={teamAName}
+                onChange={(e) => setTeamAName(e.target.value)}
+              />
+              <TextField
+                label="Team B name"
+                size="small"
+                value={teamBName}
+                onChange={(e) => setTeamBName(e.target.value)}
+              />
+            </Stack>
+            <Typography variant="overline" color="text.secondary" sx={{ mb: 1, display: "block" }}>
+              Toss
+            </Typography>
+            <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", mb: 2 }}>
+              <TextField
+                select
+                label="Won by"
+                size="small"
+                value={tossWinnerTeamId}
+                onChange={(e) => setTossWinnerTeamId(e.target.value)}
+                sx={{ minWidth: 160 }}
+              >
+                <MenuItem value="">Not tossed yet</MenuItem>
+                <MenuItem value={m.teamAId}>{teamA.data?.name ?? "Team A"}</MenuItem>
+                <MenuItem value={m.teamBId}>{teamB.data?.name ?? "Team B"}</MenuItem>
+              </TextField>
+              <TextField
+                select
+                label="Elected to"
+                size="small"
+                value={tossDecision}
+                onChange={(e) => setTossDecision(e.target.value as "bat" | "bowl")}
+                disabled={!tossWinnerTeamId}
+                sx={{ minWidth: 140 }}
+              >
+                <MenuItem value="bat">Bat</MenuItem>
+                <MenuItem value="bowl">Bowl</MenuItem>
+              </TextField>
+            </Stack>
+            {m.status !== "scheduled" && m.status !== "toss_pending" && (
+              <Typography variant="caption" color="text.secondary" sx={{ mb: 2, display: "block" }}>
+                Correcting the toss after play has started relabels which team is shown as
+                batting/bowling in each innings, but doesn't rewrite already-recorded deliveries —
+                the players who actually batted or bowled stay exactly as scored.
+              </Typography>
+            )}
             <Typography variant="overline" color="text.secondary" sx={{ mb: 1, display: "block" }}>
               Result
             </Typography>
@@ -331,7 +527,7 @@ export default function MatchLogPage() {
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>When</TableCell>
+                  <TableCell>When {DATE_FORMAT_HINT}</TableCell>
                   <TableCell>Umpire</TableCell>
                   <TableCell>Action</TableCell>
                   <TableCell>Assigned by</TableCell>
@@ -349,7 +545,7 @@ export default function MatchLogPage() {
                 )}
                 {umpireLog.data.map((entry) => (
                   <TableRow key={entry.id}>
-                    <TableCell>{entry.assignedAt?.toDate().toLocaleString() ?? "—"}</TableCell>
+                    <TableCell>{formatTimestampDateTime(entry.assignedAt)}</TableCell>
                     <TableCell>{nameOf(entry.umpireId)}</TableCell>
                     <TableCell>
                       <Chip
@@ -386,6 +582,12 @@ export default function MatchLogPage() {
               ? teamA.data?.playerIds.length ?? 11
               : teamB.data?.playerIds.length ?? 11
           }
+          battingPlayerIds={
+            (innings1.data?.battingTeamId === m.teamAId ? teamA.data?.playerIds : teamB.data?.playerIds) ?? []
+          }
+          bowlingPlayerIds={
+            (innings1.data?.battingTeamId === m.teamAId ? teamB.data?.playerIds : teamA.data?.playerIds) ?? []
+          }
           nameOf={nameOf}
         />
         <InningsScorecard
@@ -402,9 +604,34 @@ export default function MatchLogPage() {
               ? teamA.data?.playerIds.length ?? 11
               : teamB.data?.playerIds.length ?? 11
           }
+          battingPlayerIds={
+            (innings2.data?.battingTeamId === m.teamAId ? teamA.data?.playerIds : teamB.data?.playerIds) ?? []
+          }
+          bowlingPlayerIds={
+            (innings2.data?.battingTeamId === m.teamAId ? teamB.data?.playerIds : teamA.data?.playerIds) ?? []
+          }
           nameOf={nameOf}
         />
       </Stack>
+
+      <Dialog open={transferOpen} onClose={() => setTransferOpen(false)}>
+        <DialogTitle>Transfer umpiring to</DialogTitle>
+        <List dense sx={{ minWidth: 260 }}>
+          {transferCandidates.length === 0 && (
+            <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1 }}>
+              No other match players to hand umpiring to.
+            </Typography>
+          )}
+          {transferCandidates.map((p) => (
+            <ListItemButton key={p.id} onClick={() => handleTransfer(p)}>
+              <ListItemText primary={displayName(p)} />
+            </ListItemButton>
+          ))}
+        </List>
+        <DialogActions>
+          <Button onClick={() => setTransferOpen(false)}>Cancel</Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={deleteOpen} onClose={() => (!deleting ? setDeleteOpen(false) : undefined)}>
         <DialogTitle>Delete this match?</DialogTitle>

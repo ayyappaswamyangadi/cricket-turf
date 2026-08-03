@@ -32,6 +32,9 @@ import AddIcon from "@mui/icons-material/AddOutlined";
 import { useNavigate } from "react-router-dom";
 import { useMatches } from "../hooks/useMatches";
 import { useDeleteMatch } from "../hooks/useDeleteMatch";
+import { usePlayers } from "../hooks/usePlayers";
+import { nameLookup } from "../lib/playerName";
+import { DATE_FORMAT_HINT, formatTimestamp, formatTimestampDateTime } from "../lib/dateFormat";
 import type { MatchStatus } from "../types/firestore";
 
 const statusColor: Record<string, "default" | "success" | "warning" | "error"> = {
@@ -39,6 +42,7 @@ const statusColor: Record<string, "default" | "success" | "warning" | "error"> =
   toss_pending: "warning",
   live: "error",
   innings_break: "warning",
+  paused: "error",
   completed: "success",
   abandoned: "default",
 };
@@ -49,14 +53,17 @@ const statusOptions: { value: MatchStatus | "all"; label: string }[] = [
   { value: "toss_pending", label: "Toss pending" },
   { value: "live", label: "Live" },
   { value: "innings_break", label: "Innings break" },
+  { value: "paused", label: "Paused" },
   { value: "completed", label: "Completed" },
   { value: "abandoned", label: "Abandoned" },
 ];
 
 export default function MatchesPage() {
   const { data: matches, loading } = useMatches();
+  const { data: players } = usePlayers();
   const deleteMatches = useDeleteMatch();
   const navigate = useNavigate();
+  const umpireName = useMemo(() => nameLookup(players), [players]);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<MatchStatus | "all">("all");
@@ -188,10 +195,12 @@ export default function MatchesPage() {
               </TableCell>
               <TableCell>Name</TableCell>
               <TableCell>Venue</TableCell>
-              <TableCell>Date</TableCell>
+              <TableCell>Date {DATE_FORMAT_HINT}</TableCell>
               <TableCell>Overs</TableCell>
+              <TableCell>Umpire</TableCell>
               <TableCell>Status</TableCell>
               <TableCell>Result</TableCell>
+              <TableCell>Created {DATE_FORMAT_HINT}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -221,13 +230,19 @@ export default function MatchesPage() {
                     onClick={() => navigate(`/admin/matches/${m.id}`)}
                     sx={{ cursor: "pointer" }}
                   >
-                    {m.date?.toDate().toLocaleDateString()}
+                    {formatTimestamp(m.date)}
                   </TableCell>
                   <TableCell
                     onClick={() => navigate(`/admin/matches/${m.id}`)}
                     sx={{ cursor: "pointer" }}
                   >
                     {m.overs}
+                  </TableCell>
+                  <TableCell
+                    onClick={() => navigate(`/admin/matches/${m.id}`)}
+                    sx={{ cursor: "pointer" }}
+                  >
+                    {umpireName(m.umpireId) || "—"}
                   </TableCell>
                   <TableCell onClick={() => navigate(`/admin/matches/${m.id}`)} sx={{ cursor: "pointer" }}>
                     <Chip
@@ -242,11 +257,17 @@ export default function MatchesPage() {
                   >
                     {m.result?.margin ?? "—"}
                   </TableCell>
+                  <TableCell
+                    onClick={() => navigate(`/admin/matches/${m.id}`)}
+                    sx={{ cursor: "pointer" }}
+                  >
+                    {formatTimestampDateTime(m.createdAt)}
+                  </TableCell>
                 </TableRow>
               ))}
             {!loading && filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7}>
+                <TableCell colSpan={9}>
                   <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
                     No matches match this filter.
                   </Typography>

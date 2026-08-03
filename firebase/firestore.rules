@@ -105,7 +105,15 @@ service cloud.firestore {
       // update a match that doesn't have one yet (this is also what lets
       // anyone record the toss before an umpire exists). Once umpireId
       // is set, only that umpire or admin may update further.
-      allow update: if isAdmin() || isUmpireForMatch(matchId) || isMatchAwaitingUmpire(matchId);
+      //
+      // Exception: once useLiveScoring's hour watchdog has set
+      // `status: 'paused'`, only admin may write it away from `paused`
+      // again (useRestartMatch) — a match running long is meant to stay
+      // stopped until an admin, not the umpire, says otherwise.
+      allow update: if isAdmin() || (
+        (isUmpireForMatch(matchId) || isMatchAwaitingUmpire(matchId)) &&
+        !(resource.data.status == 'paused' && request.resource.data.status != 'paused')
+      );
 
       // Append-only audit trail of who's been assigned to umpire this
       // match and when (initial assignment at creation, plus every

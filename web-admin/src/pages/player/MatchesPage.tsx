@@ -17,7 +17,10 @@ import SearchIcon from "@mui/icons-material/Search";
 import SportsCricketIcon from "@mui/icons-material/SportsCricket";
 import AddIcon from "@mui/icons-material/Add";
 import { useMatches } from "../../hooks/useMatches";
-import { isLive, isUpcoming, matchStatusLabel } from "../../lib/matchStatus";
+import { usePlayers } from "../../hooks/usePlayers";
+import { isLive, isPaused, isUpcoming, matchStatusLabel } from "../../lib/matchStatus";
+import { formatTimestampWithHint } from "../../lib/dateFormat";
+import { nameLookup } from "../../lib/playerName";
 import { playerRoutes } from "../../routes";
 import type { Match, MatchStatus } from "../../types/firestore";
 
@@ -26,6 +29,7 @@ const chipColor: Record<MatchStatus, "default" | "error" | "primary"> = {
   toss_pending: "primary",
   live: "error",
   innings_break: "error",
+  paused: "error",
   completed: "default",
   abandoned: "default",
 };
@@ -35,12 +39,14 @@ const iconColor: Record<MatchStatus, "action" | "error" | "primary"> = {
   toss_pending: "primary",
   live: "error",
   innings_break: "error",
+  paused: "error",
   completed: "action",
   abandoned: "action",
 };
 
-function MatchRow({ match }: { match: Match }) {
+function MatchRow({ match, umpireName }: { match: Match; umpireName: (id: string | null | undefined) => string }) {
   const navigate = useNavigate();
+  const umpire = umpireName(match.umpireId);
   return (
     <ListItemButton onClick={() => navigate(playerRoutes.matchDetail(match.id))}>
       <ListItemAvatar>
@@ -50,7 +56,7 @@ function MatchRow({ match }: { match: Match }) {
       </ListItemAvatar>
       <ListItemText
         primary={match.name}
-        secondary={`${match.venue} • ${match.date.toDate().toLocaleDateString()} • ${match.overs} overs`}
+        secondary={`${match.venue} • ${formatTimestampWithHint(match.date)} • ${match.overs} overs${umpire ? ` • Umpire: ${umpire}` : ""}`}
       />
       <Chip size="small" label={matchStatusLabel[match.status]} color={chipColor[match.status]} variant="outlined" />
     </ListItemButton>
@@ -62,7 +68,9 @@ function MatchRow({ match }: { match: Match }) {
 export default function MatchesPage() {
   const navigate = useNavigate();
   const { data: matches } = useMatches();
+  const { data: players } = usePlayers();
   const [q, setQ] = useState("");
+  const umpireName = useMemo(() => nameLookup(players), [players]);
 
   const filtered = useMemo(() => {
     if (!q.trim()) return matches;
@@ -72,9 +80,9 @@ export default function MatchesPage() {
     );
   }, [matches, q]);
 
-  const live = filtered.filter(isLive);
+  const live = filtered.filter((m) => isLive(m) || isPaused(m));
   const upcoming = filtered.filter(isUpcoming);
-  const past = filtered.filter((m) => !isLive(m) && !isUpcoming(m));
+  const past = filtered.filter((m) => !isLive(m) && !isPaused(m) && !isUpcoming(m));
 
   return (
     <Box>
@@ -116,7 +124,7 @@ export default function MatchesPage() {
           <Typography variant="overline" color="text.secondary">
             Live
           </Typography>
-          <List dense>{live.map((m) => <MatchRow key={m.id} match={m} />)}</List>
+          <List dense>{live.map((m) => <MatchRow key={m.id} match={m} umpireName={umpireName} />)}</List>
         </>
       )}
       {upcoming.length > 0 && (
@@ -124,7 +132,7 @@ export default function MatchesPage() {
           <Typography variant="overline" color="text.secondary">
             Upcoming
           </Typography>
-          <List dense>{upcoming.map((m) => <MatchRow key={m.id} match={m} />)}</List>
+          <List dense>{upcoming.map((m) => <MatchRow key={m.id} match={m} umpireName={umpireName} />)}</List>
         </>
       )}
       {past.length > 0 && (
@@ -132,7 +140,7 @@ export default function MatchesPage() {
           <Typography variant="overline" color="text.secondary">
             Past
           </Typography>
-          <List dense>{past.map((m) => <MatchRow key={m.id} match={m} />)}</List>
+          <List dense>{past.map((m) => <MatchRow key={m.id} match={m} umpireName={umpireName} />)}</List>
         </>
       )}
     </Box>

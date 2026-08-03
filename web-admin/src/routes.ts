@@ -20,3 +20,14 @@ export const authRoutes = {
 };
 
 export const adminHome = "/admin";
+
+/** Toss + live-scoring routes — reachable from either the admin
+ * dashboard (MatchLogPage) or the player section (player/MatchDetailPage),
+ * so these live outside both role-gated route groups in App.tsx rather
+ * than under `playerRoutes`/`adminHome` (mirrors mobile, where these
+ * screens aren't nested under any role-specific shell either — access is
+ * enforced by firestore.rules, not client-side routing). */
+export const liveScoringRoutes = {
+  toss: (matchId: string) => `/match/${matchId}/toss`,
+  score: (matchId: string) => `/match/${matchId}/score`,
+};

@@ -26,6 +26,9 @@ import PlayerTurfPage from "./pages/player/TurfPage";
 import PlayerProfilePage from "./pages/player/ProfilePage";
 import PlayerBettingPage from "./pages/player/BettingPage";
 import PlayerNotificationsPage from "./pages/player/NotificationsPage";
+import TossPage from "./pages/player/live-scoring/TossPage";
+import LiveScoringPage from "./pages/player/live-scoring/LiveScoringPage";
+import { RequireSignedIn } from "./components/RequireSignedIn";
 
 export default function App() {
   const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
@@ -40,6 +43,15 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
+
+            {/* Toss + live scoring: reachable from either the admin
+                dashboard or the player section (see routes.ts), so these
+                sit outside both role-gated layouts below — auth-only,
+                same as mobile's equivalent screens. */}
+            <Route element={<RequireSignedIn />}>
+              <Route path="/match/:matchId/toss" element={<TossPage />} />
+              <Route path="/match/:matchId/score" element={<LiveScoringPage />} />
+            </Route>
 
             <Route element={<AppLayout />}>
               <Route path="/admin" element={<DashboardPage />} />

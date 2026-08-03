@@ -17,14 +17,11 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { useMatches } from "../../hooks/useMatches";
 import { usePlayers } from "../../hooks/usePlayers";
 import { useStatistics } from "../../hooks/useStatistics";
-import { isLive, isUpcoming, isCompleted } from "../../lib/matchStatus";
+import { isLive, isPaused, isUpcoming, isCompleted } from "../../lib/matchStatus";
 import { nameLookup } from "../../lib/playerName";
+import { formatTimestampWithHint } from "../../lib/dateFormat";
 import { playerRoutes } from "../../routes";
 import type { Match } from "../../types/firestore";
-
-function formatDate(date: Match["date"]): string {
-  return date.toDate().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-}
 
 function MatchCard({ match, live }: { match: Match; live?: boolean }) {
   const navigate = useNavigate();
@@ -40,7 +37,7 @@ function MatchCard({ match, live }: { match: Match; live?: boolean }) {
             {live ? " — LIVE" : ""}
           </Typography>
           <Typography variant="body2" sx={live ? undefined : { color: "text.secondary" }}>
-            {match.venue} • {formatDate(match.date)}
+            {match.venue} • {formatTimestampWithHint(match.date)}
           </Typography>
         </CardContent>
       </CardActionArea>
@@ -59,7 +56,7 @@ export default function HomePage() {
 
   if (loading) return null;
 
-  const live = matches.filter(isLive);
+  const live = matches.filter((m) => isLive(m) || isPaused(m));
   const upcoming = matches.filter(isUpcoming);
   const recent = matches.filter(isCompleted);
 

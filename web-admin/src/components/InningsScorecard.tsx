@@ -3,8 +3,10 @@ import {
   Alert,
   Avatar,
   Box,
+  Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
@@ -12,6 +14,8 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  FormControlLabel,
+  MenuItem,
   Snackbar,
   Stack,
   Table,
@@ -20,10 +24,12 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TextField,
   Typography,
 } from "@mui/material";
 import { useBalls } from "../hooks/useBalls";
 import { useCorrectDelivery } from "../hooks/useCorrectDelivery";
+import { useEditDeliveryPlayers } from "../hooks/useEditDeliveryPlayers";
 import {
   battingScorecard,
   bowlingFigures,
@@ -31,7 +37,7 @@ import {
   oversDisplay,
 } from "../lib/scoring/scorecardCalculator";
 import { isLegalDelivery, overBallLabel } from "../lib/scoring/replayEngine";
-import type { Delivery, InningsSummary } from "../types/firestore";
+import type { Delivery, DismissalType, InningsSummary } from "../types/firestore";
 
 const dismissalLabel: Record<string, string> = {
   bowled: "b",
@@ -74,6 +80,16 @@ function bowlerNamesForOver(balls: Delivery[], nameOf: (id: string) => string): 
   return distinct.map(nameOf).join(" / ");
 }
 
+const dismissalTypeOptions: DismissalType[] = [
+  "bowled",
+  "caught",
+  "lbw",
+  "run_out",
+  "stumped",
+  "hit_wicket",
+  "retired_hurt",
+];
+
 interface Props {
   matchId: string;
   inningsId: string;
@@ -82,6 +98,8 @@ interface Props {
   battingTeamName: string | undefined;
   totalOvers: number;
   squadSize: number;
+  battingPlayerIds: string[];
+  bowlingPlayerIds: string[];
   nameOf: (id: string | null | undefined) => string;
 }
 
@@ -93,15 +111,38 @@ export default function InningsScorecard({
   battingTeamName,
   totalOvers,
   squadSize,
+  battingPlayerIds,
+  bowlingPlayerIds,
   nameOf,
 }: Props) {
   const { data: deliveries, loading } = useBalls(inningsId);
   const correctDelivery = useCorrectDelivery();
+  const editDeliveryPlayers = useEditDeliveryPlayers();
   const maxWickets = squadSize > 1 ? squadSize - 1 : 1;
 
   const [editTarget, setEditTarget] = useState<Delivery | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [editStriker, setEditStriker] = useState("");
+  const [editNonStriker, setEditNonStriker] = useState("");
+  const [editBowler, setEditBowler] = useState("");
+  const [editDismissed, setEditDismissed] = useState(false);
+  const [editDismissalType, setEditDismissalType] = useState<DismissalType>("bowled");
+  const [editDismissalPlayerOutId, setEditDismissalPlayerOutId] = useState("");
+  const [editDismissalFielderId, setEditDismissalFielderId] = useState("");
+  const [savingPlayers, setSavingPlayers] = useState(false);
+
+  const openEdit = (d: Delivery) => {
+    setEditTarget(d);
+    setEditStriker(d.strikerId);
+    setEditNonStriker(d.nonStrikerId);
+    setEditBowler(d.bowlerId);
+    setEditDismissed(d.dismissal != null);
+    setEditDismissalType(d.dismissal?.type ?? "bowled");
+    setEditDismissalPlayerOutId(d.dismissal?.playerOutId ?? d.strikerId);
+    setEditDismissalFielderId(d.dismissal?.fielderId ?? "");
+  };
 
   const batting = useMemo(() => battingScorecard(deliveries), [deliveries]);
   const bowling = useMemo(() => bowlingFigures(deliveries), [deliveries]);
@@ -146,7 +187,7 @@ export default function InningsScorecard({
         matchId,
         inningsId,
         deliveries,
-        { totalOvers, maxWickets },
+        { totalOvers, maxWickets, target: summary?.target ?? null },
         {
           overNumber: editTarget.overNumber,
           ballInOverSeq: editTarget.ballInOverSeq,
@@ -159,6 +200,32 @@ export default function InningsScorecard({
       setError(e instanceof Error ? e.message : "Failed to correct that ball.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSavePlayers = async () => {
+    if (!editTarget) return;
+    setSavingPlayers(true);
+    setError(null);
+    try {
+      await editDeliveryPlayers(matchId, inningsId, editTarget, {
+        strikerId: editStriker,
+        nonStrikerId: editNonStriker,
+        bowlerId: editBowler,
+        dismissal: editDismissed
+          ? {
+              type: editDismissalType,
+              playerOutId: editDismissalPlayerOutId,
+              fielderId: editDismissalFielderId || null,
+              newBatsmanId: editTarget.dismissal?.newBatsmanId ?? null,
+            }
+          : null,
+      });
+      setEditTarget(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to correct that ball's players.");
+    } finally {
+      setSavingPlayers(false);
     }
   };
 
@@ -281,7 +348,8 @@ export default function InningsScorecard({
               Ball by ball
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: "block" }}>
-              Click a dot/runs ball to correct its runs.
+              Click any ball to correct it — batsman, bowler, dismissed player, and (for a
+              dot/runs ball) its runs.
             </Typography>
             <Stack spacing={1}>
               {overs.map(([overNumber, balls]) => (
@@ -291,26 +359,23 @@ export default function InningsScorecard({
                     {balls.reduce((s, b) => s + b.totalRuns, 0)} runs
                   </Typography>
                   <Stack direction="row" spacing={0.75} sx={{ mt: 0.5, flexWrap: "wrap" }}>
-                    {balls.map((b) => {
-                      const editable = b.outcome === "dot" || b.outcome === "runs";
-                      return (
-                        <Avatar
-                          key={`${b.overNumber}_${b.ballInOverSeq}_${b.rebowlSeq}`}
-                          onClick={() => editable && setEditTarget(b)}
-                          sx={{
-                            width: 30,
-                            height: 30,
-                            fontSize: 12,
-                            bgcolor: outcomeColor[b.outcome] ?? "grey.400",
-                            cursor: editable ? "pointer" : "default",
-                            opacity: isLegalDelivery(b.outcome) ? 1 : 0.85,
-                          }}
-                          title={editable ? `Edit ${overBallLabel(b)}` : overBallLabel(b)}
-                        >
-                          {outcomeLabel(b)}
-                        </Avatar>
-                      );
-                    })}
+                    {balls.map((b) => (
+                      <Avatar
+                        key={`${b.overNumber}_${b.ballInOverSeq}_${b.rebowlSeq}`}
+                        onClick={() => openEdit(b)}
+                        sx={{
+                          width: 30,
+                          height: 30,
+                          fontSize: 12,
+                          bgcolor: outcomeColor[b.outcome] ?? "grey.400",
+                          cursor: "pointer",
+                          opacity: isLegalDelivery(b.outcome) ? 1 : 0.85,
+                        }}
+                        title={`Edit ${overBallLabel(b)}`}
+                      >
+                        {outcomeLabel(b)}
+                      </Avatar>
+                    ))}
                   </Stack>
                 </Box>
               ))}
@@ -319,25 +384,145 @@ export default function InningsScorecard({
         )}
       </CardContent>
 
-      <Dialog open={editTarget != null} onClose={() => (!saving ? setEditTarget(null) : undefined)}>
-        <DialogTitle>
-          {editTarget ? `Correct ${overBallLabel(editTarget)}'s runs` : ""}
-        </DialogTitle>
-        <DialogContent>
-          <Stack direction="row" spacing={1} sx={{ pt: 1, flexWrap: "wrap" }}>
-            {[0, 1, 2, 3, 4, 6].map((r) => (
-              <Chip
-                key={r}
-                label={`${r} run${r === 1 ? "" : "s"}`}
-                clickable
-                disabled={saving}
-                onClick={() => handleConfirmEdit(r)}
-              />
+      <Dialog
+        open={editTarget != null}
+        onClose={() => (!saving && !savingPlayers ? setEditTarget(null) : undefined)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>{editTarget ? `Correct ${overBallLabel(editTarget)}` : ""}</DialogTitle>
+        <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          {(editTarget?.outcome === "dot" || editTarget?.outcome === "runs") && (
+            <Box>
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.5 }}>
+                Runs
+              </Typography>
+              <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
+                {[0, 1, 2, 3, 4, 6].map((r) => (
+                  <Chip
+                    key={r}
+                    label={`${r} run${r === 1 ? "" : "s"}`}
+                    clickable
+                    disabled={saving}
+                    onClick={() => handleConfirmEdit(r)}
+                  />
+                ))}
+              </Stack>
+              {saving && <CircularProgress size={16} sx={{ mt: 1 }} />}
+            </Box>
+          )}
+
+          <Divider />
+
+          <Typography variant="caption" color="text.secondary">
+            Batsman / bowler
+          </Typography>
+          <TextField
+            select
+            label="Striker"
+            size="small"
+            value={editStriker}
+            onChange={(e) => setEditStriker(e.target.value)}
+          >
+            {battingPlayerIds.map((id) => (
+              <MenuItem key={id} value={id}>
+                {nameOf(id)}
+              </MenuItem>
             ))}
-          </Stack>
+          </TextField>
+          <TextField
+            select
+            label="Non-striker"
+            size="small"
+            value={editNonStriker}
+            onChange={(e) => setEditNonStriker(e.target.value)}
+          >
+            {battingPlayerIds.map((id) => (
+              <MenuItem key={id} value={id}>
+                {nameOf(id)}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="Bowler"
+            size="small"
+            value={editBowler}
+            onChange={(e) => setEditBowler(e.target.value)}
+          >
+            {bowlingPlayerIds.map((id) => (
+              <MenuItem key={id} value={id}>
+                {nameOf(id)}
+              </MenuItem>
+            ))}
+          </TextField>
+
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={editDismissed}
+                onChange={(e) => setEditDismissed(e.target.checked)}
+              />
+            }
+            label="A batsman was dismissed on this ball"
+          />
+          {editDismissed && (
+            <>
+              <TextField
+                select
+                label="Batsman out"
+                size="small"
+                value={editDismissalPlayerOutId}
+                onChange={(e) => setEditDismissalPlayerOutId(e.target.value)}
+              >
+                {[editStriker, editNonStriker].filter(Boolean).map((id) => (
+                  <MenuItem key={id} value={id}>
+                    {nameOf(id)}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                select
+                label="Dismissal type"
+                size="small"
+                value={editDismissalType}
+                onChange={(e) => setEditDismissalType(e.target.value as DismissalType)}
+              >
+                {dismissalTypeOptions.map((t) => (
+                  <MenuItem key={t} value={t}>
+                    {dismissalLabel[t] ?? t}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                select
+                label="Fielder (optional)"
+                size="small"
+                value={editDismissalFielderId}
+                onChange={(e) => setEditDismissalFielderId(e.target.value)}
+              >
+                <MenuItem value="">—</MenuItem>
+                {bowlingPlayerIds.map((id) => (
+                  <MenuItem key={id} value={id}>
+                    {nameOf(id)}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </>
+          )}
         </DialogContent>
         <DialogActions>
-          {saving && <CircularProgress size={18} sx={{ mr: 1 }} />}
+          {savingPlayers && <CircularProgress size={18} sx={{ mr: 1 }} />}
+          <Button onClick={() => setEditTarget(null)} disabled={saving || savingPlayers}>
+            Close
+          </Button>
+          <Button
+            variant="contained"
+            onClick={handleSavePlayers}
+            disabled={saving || savingPlayers || !editStriker || !editNonStriker || !editBowler}
+          >
+            Save
+          </Button>
         </DialogActions>
       </Dialog>
 
