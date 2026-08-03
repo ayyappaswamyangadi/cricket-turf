@@ -49,6 +49,16 @@ void main() {
       expect(state.isValid, isTrue);
     });
 
+    test('hasEqualTeamSizes requires both teams to field the same number of players', () {
+      var state = const TeamSelectionState();
+      state = state.toggle('a1', 'A').toggle('a2', 'A');
+      state = state.toggle('b1', 'B');
+      expect(state.hasEqualTeamSizes, isFalse);
+
+      state = state.toggle('b2', 'B');
+      expect(state.hasEqualTeamSizes, isTrue);
+    });
+
     test('clearing a role by passing null unsets it', () {
       var state = const TeamSelectionState().toggle('p1', 'A');
       state = state.setCaptain('A', 'p1');

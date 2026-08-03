@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  Alert,
   Box,
   Button,
   CircularProgress,
@@ -12,7 +11,11 @@ import {
 import CasinoOutlinedIcon from "@mui/icons-material/CasinoOutlined";
 import { useMatchWithTeams } from "../../../hooks/useMatchWithTeams";
 import { useRecordToss } from "../../../hooks/useRecordToss";
-import { liveScoringRoutes } from "../../../routes";
+import { useCurrentPlayer } from "../../../hooks/useCurrentPlayer";
+import { isProfileComplete } from "../../../lib/profileComplete";
+import CompleteProfileDialog from "../../../components/CompleteProfileDialog";
+import ErrorSnackbar from "../../../components/ErrorSnackbar";
+import { liveScoringRoutes, playerRoutes } from "../../../routes";
 
 type Decision = "bat" | "bowl";
 
@@ -26,6 +29,7 @@ export default function TossPage() {
   const { matchId } = useParams<{ matchId: string }>();
   const navigate = useNavigate();
   const { match, teamA, teamB, loading } = useMatchWithTeams(matchId);
+  const { data: currentPlayer, loading: playerLoading } = useCurrentPlayer();
   const recordToss = useRecordToss();
 
   const [winnerTeamId, setWinnerTeamId] = useState<string | null>(null);
@@ -34,7 +38,7 @@ export default function TossPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (loading) {
+  if (loading || playerLoading) {
     return (
       <Box sx={{ display: "flex", justifyContent: "center", mt: 6 }}>
         <CircularProgress />
@@ -43,6 +47,19 @@ export default function TossPage() {
   }
   if (!match.data || !teamA.data || !teamB.data || !matchId) {
     return <Typography>Match not found.</Typography>;
+  }
+  // Defense-in-depth: a player who reaches this page directly (bypassing
+  // MatchDetailPage's "Start toss" gate) must still complete their
+  // profile before the match can be started.
+  if (currentPlayer && !isProfileComplete(currentPlayer)) {
+    return (
+      <CompleteProfileDialog
+        open
+        player={currentPlayer}
+        onCancel={() => navigate(playerRoutes.matchDetail(matchId))}
+        onSaved={() => {}}
+      />
+    );
   }
   const a = teamA.data;
   const b = teamB.data;
@@ -78,7 +95,7 @@ export default function TossPage() {
   return (
     <Box sx={{ maxWidth: 480, mx: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
       <Typography variant="h5">Toss</Typography>
-      {error && <Alert severity="error">{error}</Alert>}
+      <ErrorSnackbar message={error} onClose={() => setError(null)} />
 
       <Box sx={{ textAlign: "center" }}>
         <Button

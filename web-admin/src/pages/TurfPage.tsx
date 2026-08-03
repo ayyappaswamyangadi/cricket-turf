@@ -24,31 +24,22 @@ import { useTurfs } from "../hooks/useTurf";
 import { usePendingPayments } from "../hooks/usePayments";
 import { usePlayers } from "../hooks/usePlayers";
 import { useAuth } from "../hooks/useAuth";
+import AddTurfDialog from "../components/AddTurfDialog";
 
 export default function TurfPage() {
-  const { data: turfs, createTurf, updateRate } = useTurfs();
+  const { data: turfs, updateRate } = useTurfs();
   const { data: pendingPayments } = usePendingPayments();
   const { data: players } = usePlayers();
   const { user } = useAuth();
 
   const [addOpen, setAddOpen] = useState(false);
   const [editTurfId, setEditTurfId] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [address, setAddress] = useState("");
   const [rate, setRate] = useState("500");
 
   const playerName = (id: string) =>
     players.find((p) => p.id === id)?.nickname ||
     players.find((p) => p.id === id)?.name ||
     id;
-
-  const handleCreate = async () => {
-    await createTurf({ name, address, ratePerHour: Number(rate) || 500 });
-    setAddOpen(false);
-    setName("");
-    setAddress("");
-    setRate("500");
-  };
 
   const handleRateSave = async () => {
     if (editTurfId) await updateRate(editTurfId, Number(rate) || 500);
@@ -143,20 +134,7 @@ export default function TurfPage() {
         </Grid>
       </Grid>
 
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)}>
-        <DialogTitle>Add turf</DialogTitle>
-        <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1, minWidth: 320 }}>
-          <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-          <TextField label="Address (optional)" value={address} onChange={(e) => setAddress(e.target.value)} />
-          <TextField label="Rate per hour (₹)" type="number" value={rate} onChange={(e) => setRate(e.target.value)} />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setAddOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={handleCreate}>
-            Add
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <AddTurfDialog open={addOpen} onClose={() => setAddOpen(false)} onAdded={() => {}} />
 
       <Dialog open={editTurfId !== null} onClose={() => setEditTurfId(null)}>
         <DialogTitle>Update rate</DialogTitle>

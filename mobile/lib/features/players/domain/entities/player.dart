@@ -43,6 +43,11 @@ class Player {
 
   String get displayName => nickname.isNotEmpty ? nickname : name;
 
+  /// Name and a permanent username are mandatory before a player can
+  /// start a match — both default to '' from the onUserCreate auth
+  /// trigger until the player fills them in.
+  bool get isProfileComplete => name.trim().isNotEmpty && nickname.trim().isNotEmpty;
+
   factory Player.fromMap(String id, Map<String, dynamic> map) {
     return Player(
       id: id,

@@ -24,12 +24,16 @@ import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import { useMatchWithTeams } from "../../hooks/useMatchWithTeams";
 import { useAuth } from "../../hooks/useAuth";
 import { usePlayers } from "../../hooks/usePlayers";
+import { useCurrentPlayer } from "../../hooks/useCurrentPlayer";
 import { useTransferUmpire } from "../../hooks/useTransferUmpire";
 import { useRestartMatch } from "../../hooks/useRestartMatch";
 import { isLive, isPaused, isCompleted, matchStatusLabel } from "../../lib/matchStatus";
 import { displayName } from "../../lib/playerName";
+import { isProfileComplete } from "../../lib/profileComplete";
 import { formatTimestampWithHint } from "../../lib/dateFormat";
 import { playerRoutes, liveScoringRoutes } from "../../routes";
+import CompleteProfileDialog from "../../components/CompleteProfileDialog";
+import ErrorSnackbar from "../../components/ErrorSnackbar";
 import type { Player } from "../../types/firestore";
 
 /** Match info, both team rosters, and the final result if completed —
@@ -42,11 +46,13 @@ export default function MatchDetailPage() {
   const { user, role } = useAuth();
   const { match, teamA, teamB, loading } = useMatchWithTeams(matchId);
   const { data: players } = usePlayers();
+  const { data: currentPlayer } = useCurrentPlayer();
   const transferUmpire = useTransferUmpire();
   const restartMatch = useRestartMatch();
   const [transferOpen, setTransferOpen] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
+  const [profileDialogOpen, setProfileDialogOpen] = useState(false);
 
   if (loading) {
     return (
@@ -81,6 +87,14 @@ export default function MatchDetailPage() {
     await transferUmpire(m.id, p.id, user.uid);
   };
 
+  const handleStartToss = () => {
+    if (!isProfileComplete(currentPlayer)) {
+      setProfileDialogOpen(true);
+      return;
+    }
+    navigate(liveScoringRoutes.toss(m.id));
+  };
+
   const handleRestart = async () => {
     setRestarting(true);
     setRestartError(null);
@@ -106,11 +120,7 @@ export default function MatchDetailPage() {
           This match has been running for over an hour and has been paused. Ask admin to restart the match.
         </Alert>
       )}
-      {restartError && (
-        <Alert severity="error" sx={{ mt: 1 }}>
-          {restartError}
-        </Alert>
-      )}
+      <ErrorSnackbar message={restartError} onClose={() => setRestartError(null)} />
 
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mt: 3 }}>
         <Card variant="outlined" sx={{ flex: 1 }}>
@@ -141,7 +151,7 @@ export default function MatchDetailPage() {
           <Button
             variant="contained"
             startIcon={<SportsCricketIcon />}
-            onClick={() => navigate(liveScoringRoutes.toss(m.id))}
+            onClick={handleStartToss}
           >
             Start toss
           </Button>
@@ -202,6 +212,18 @@ export default function MatchDetailPage() {
           <Button onClick={() => setTransferOpen(false)}>Cancel</Button>
         </DialogActions>
       </Dialog>
+
+      {currentPlayer && (
+        <CompleteProfileDialog
+          open={profileDialogOpen}
+          player={currentPlayer}
+          onCancel={() => setProfileDialogOpen(false)}
+          onSaved={() => {
+            setProfileDialogOpen(false);
+            navigate(liveScoringRoutes.toss(m.id));
+          }}
+        />
+      )}
 
       {isCompleted(m) && m.result && (
         <Card variant="outlined" sx={{ mt: 3, bgcolor: "primary.main", color: "primary.contrastText" }}>

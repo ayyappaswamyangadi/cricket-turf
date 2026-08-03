@@ -3,8 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_overlay.dart';
-import '../../../auth/domain/entities/app_role.dart';
-import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../domain/entities/turf_venue.dart';
 import '../providers/turf_providers.dart';
 import '../widgets/add_turf_dialog.dart';
@@ -13,22 +11,20 @@ import '../widgets/add_turf_dialog.dart';
 /// to have somewhere to assign a match to. Payment/dues tracking is
 /// hidden for now (see the sections that used to live here in git
 /// history if that comes back), so this screen is just the venue list.
+/// Any signed-in player can add a turf; rate edits stay admin-only (see
+/// the web admin's Turf page).
 class TurfScreen extends ConsumerWidget {
   const TurfScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isAdmin = ref.watch(currentRoleProvider) == AppRole.admin;
-
     return Scaffold(
       appBar: AppBar(title: const Text('Turf')),
-      floatingActionButton: isAdmin
-          ? FloatingActionButton.extended(
-              onPressed: () => showAddTurfDialog(context, ref),
-              icon: const Icon(Icons.add),
-              label: const Text('Add turf'),
-            )
-          : null,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => showAddTurfDialog(context, ref),
+        icon: const Icon(Icons.add),
+        label: const Text('Add turf'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

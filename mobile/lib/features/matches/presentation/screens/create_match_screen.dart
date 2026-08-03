@@ -12,6 +12,7 @@ import '../../../players/presentation/providers/player_providers.dart';
 import '../../../turf/domain/entities/turf_venue.dart';
 import '../../../turf/presentation/providers/turf_providers.dart';
 import '../../../players/presentation/widgets/add_player_dialog.dart';
+import '../../../players/presentation/widgets/complete_profile_dialog.dart';
 import '../../domain/entities/new_match_input.dart';
 import '../../domain/team_selection/team_selection_state.dart';
 import '../providers/create_match_controller.dart';
@@ -40,6 +41,24 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
   // up at the top of "Select players" instead of wherever they land
   // alphabetically.
   final List<String> _recentlyAddedPlayerIds = [];
+  bool _profileCheckStarted = false;
+
+  // Gate before a player can create a match: a name and permanent
+  // username must be set first (both default to '' from the
+  // onUserCreate auth trigger), same rule as the "Start toss" gate.
+  Future<void> _ensureProfileComplete(Player player) async {
+    if (_profileCheckStarted) return;
+    _profileCheckStarted = true;
+    final completed = await showCompleteProfileDialog(context, ref, player);
+    if (!mounted) return;
+    if (!completed) {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(RouteNames.home);
+      }
+    }
+  }
 
   Future<void> _addPlayer() async {
     final id = await showAddPlayerDialog(context, ref);
@@ -88,6 +107,10 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
       _showError('Both teams need at least one player and a captain.');
       return;
     }
+    if (!_selection.hasEqualTeamSizes) {
+      _showError('Both teams must have the same number of players.');
+      return;
+    }
 
     final createdBy = ref.read(authStateProvider).valueOrNull?.uid;
     if (createdBy == null) return;
@@ -131,11 +154,19 @@ class _CreateMatchScreenState extends ConsumerState<CreateMatchScreen> {
     final playersAsync = ref.watch(activePlayersProvider);
     final turfsAsync = ref.watch(turfsProvider);
     final createState = ref.watch(createMatchControllerProvider);
+    final currentPlayer = ref.watch(currentPlayerProvider).valueOrNull;
 
     ref.listen(createMatchControllerProvider, (previous, next) {
       final error = next.error;
       if (error is Failure) _showError(error.message);
     });
+
+    if (currentPlayer != null &&
+        !currentPlayer.isProfileComplete &&
+        !_profileCheckStarted) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _ensureProfileComplete(currentPlayer));
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('New match')),

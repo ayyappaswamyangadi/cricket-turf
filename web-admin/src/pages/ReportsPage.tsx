@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Alert,
   Box,
   Button,
   MenuItem,
@@ -21,6 +20,7 @@ import { useGenerateReport, type ReportType } from "../hooks/useGenerateReport";
 import { usePlayers } from "../hooks/usePlayers";
 import { downloadPdfReport } from "../lib/pdf/downloadPdf";
 import { downloadExcelReport } from "../lib/excel/downloadExcel";
+import ErrorSnackbar from "../components/ErrorSnackbar";
 
 const reportLabels: Record<ReportType, string> = {
   monthly: "Monthly report",
@@ -84,7 +84,7 @@ function shapeReport(type: ReportType, result: Record<string, unknown>): { colum
 }
 
 export default function ReportsPage() {
-  const { generate, loading, error } = useGenerateReport();
+  const { generate, loading, error, clearError } = useGenerateReport();
   const { data: players } = usePlayers();
 
   const [type, setType] = useState<ReportType>("financial");
@@ -166,7 +166,7 @@ export default function ReportsPage() {
         </Button>
       </Box>
 
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      <ErrorSnackbar message={error} onClose={clearError} />
 
       {report && (
         <>

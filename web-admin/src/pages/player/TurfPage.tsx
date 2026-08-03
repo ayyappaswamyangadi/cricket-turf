@@ -1,25 +1,31 @@
-import { Avatar, Box, List, ListItem, ListItemAvatar, ListItemText, Typography } from "@mui/material";
+import { useState } from "react";
+import { Avatar, Box, Button, List, ListItem, ListItemAvatar, ListItemText, Typography } from "@mui/material";
 import StadiumOutlinedIcon from "@mui/icons-material/StadiumOutlined";
 import { useTurfs } from "../../hooks/useTurf";
+import AddTurfDialog from "../../components/AddTurfDialog";
 
-/** Read-only list of turf venues — mirrors mobile's turf_screen.dart
- * non-admin branch (no "Add turf" action here). */
+/** List of turf venues, with an "Add turf" action available to any
+ * signed-in player — mirrors mobile's turf_screen.dart, where the FAB
+ * is likewise open to everyone (rate edits stay admin-only). */
 export default function TurfPage() {
   const { data: turfs, loading } = useTurfs();
-
-  if (!loading && turfs.length === 0) {
-    return (
-      <Typography variant="body2" color="text.secondary">
-        No turfs added yet.
-      </Typography>
-    );
-  }
+  const [addOpen, setAddOpen] = useState(false);
 
   return (
     <Box>
-      <Typography variant="h6" sx={{ mb: 1 }}>
-        Turf venues
-      </Typography>
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1 }}>
+        <Typography variant="h6">Turf venues</Typography>
+        <Button size="small" onClick={() => setAddOpen(true)}>
+          Add turf
+        </Button>
+      </Box>
+
+      {!loading && turfs.length === 0 && (
+        <Typography variant="body2" color="text.secondary">
+          No turfs added yet.
+        </Typography>
+      )}
+
       <List>
         {turfs.map((t) => (
           <ListItem key={t.id} divider>
@@ -33,6 +39,8 @@ export default function TurfPage() {
           </ListItem>
         ))}
       </List>
+
+      <AddTurfDialog open={addOpen} onClose={() => setAddOpen(false)} onAdded={() => {}} />
     </Box>
   );
 }

@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, Link as RouterLink, useNavigate } from "react-router-dom";
 import {
-  Alert,
   Box,
   Button,
   Container,
@@ -11,6 +10,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useAuth } from "../hooks/useAuth";
+import ErrorSnackbar from "../components/ErrorSnackbar";
 
 /** Mirrors mobile's SignupScreen — email/password only, a new player
  * profile is set up automatically once the account exists. */
@@ -54,11 +54,7 @@ export default function SignupPage() {
           Join the group — a new player profile is set up automatically once
           you sign up.
         </Typography>
-        {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {error}
-          </Alert>
-        )}
+        <ErrorSnackbar message={error} onClose={() => setError(null)} />
         <Box component="form" onSubmit={handleSubmit} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <TextField
             label="Email"

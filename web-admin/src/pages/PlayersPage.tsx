@@ -255,7 +255,12 @@ export default function PlayersPage() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={snack != null} autoHideDuration={4000} onClose={() => setSnack(null)}>
+      <Snackbar
+        open={snack != null}
+        autoHideDuration={4000}
+        onClose={() => setSnack(null)}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
+      >
         <Alert severity={snack?.severity ?? "success"} variant="filled">
           {snack?.message}
         </Alert>

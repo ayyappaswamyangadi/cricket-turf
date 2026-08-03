@@ -1,6 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -20,6 +19,7 @@ import {
   Typography,
 } from "@mui/material";
 import PersonAddOutlinedIcon from "@mui/icons-material/PersonAddOutlined";
+import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
 import { usePlayers } from "../hooks/usePlayers";
 import { useTurfs } from "../hooks/useTurf";
 import { useAuth } from "../hooks/useAuth";
@@ -27,6 +27,8 @@ import { createMatch } from "../hooks/useCreateMatch";
 import { createGuestPlayer } from "../hooks/useCreatePlayer";
 import { displayName } from "../lib/playerName";
 import { DATE_FORMAT_HINT } from "../lib/dateFormat";
+import AddTurfDialog from "./AddTurfDialog";
+import ErrorSnackbar from "./ErrorSnackbar";
 import type { Player } from "../types/firestore";
 
 type Side = "A" | "B";
@@ -75,7 +77,6 @@ function AddPlayerDialog({
     <Dialog open={open} onClose={onClose}>
       <DialogTitle>Add player</DialogTitle>
       <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 320, pt: 1 }}>
-        {error && <Alert severity="error">{error}</Alert>}
         <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         <TextField label="Nickname (optional)" value={nickname} onChange={(e) => setNickname(e.target.value)} />
         <TextField label="Mobile number (optional)" value={mobile} onChange={(e) => setMobile(e.target.value)} />
@@ -86,6 +87,7 @@ function AddPlayerDialog({
           {saving ? "Adding…" : "Add"}
         </Button>
       </DialogActions>
+      <ErrorSnackbar message={error} onClose={() => setError(null)} />
     </Dialog>
   );
 }
@@ -246,6 +248,7 @@ export default function CreateMatchForm({ onCreated }: { onCreated: (matchId: st
   const [teamBWicketKeeperId, setTeamBWicketKeeperId] = useState("");
   const [tab, setTab] = useState(0);
   const [addPlayerOpen, setAddPlayerOpen] = useState(false);
+  const [addTurfOpen, setAddTurfOpen] = useState(false);
   const [recentlyAdded, setRecentlyAdded] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -291,6 +294,10 @@ export default function CreateMatchForm({ onCreated }: { onCreated: (matchId: st
       setError("Both teams need at least one player and a captain.");
       return;
     }
+    if (teamAPlayers.length !== teamBPlayers.length) {
+      setError("Both teams must have the same number of players.");
+      return;
+    }
     if (!user) return;
 
     setSubmitting(true);
@@ -324,7 +331,7 @@ export default function CreateMatchForm({ onCreated }: { onCreated: (matchId: st
   return (
     <Box component="form" onSubmit={handleSubmit} sx={{ display: "flex", flexDirection: "column", gap: 3, maxWidth: 720 }}>
       <Typography variant="h5">New match</Typography>
-      {error && <Alert severity="error">{error}</Alert>}
+      <ErrorSnackbar message={error} onClose={() => setError(null)} />
 
       <Stack spacing={2}>
         <TextField label="Match name" value={name} onChange={(e) => setName(e.target.value)} required />
@@ -336,19 +343,30 @@ export default function CreateMatchForm({ onCreated }: { onCreated: (matchId: st
           slotProps={{ inputLabel: { shrink: true } }}
         />
         <TextField label="Venue" value={venue} onChange={(e) => setVenue(e.target.value)} required />
-        <TextField
-          select
-          label="Turf"
-          value={turfId}
-          onChange={(e) => setTurfId(e.target.value)}
-          helperText={turfs.length === 0 ? "No turfs yet — add one from the admin section." : undefined}
-        >
-          {turfs.map((t) => (
-            <MenuItem key={t.id} value={t.id}>
-              {t.name} (₹{t.ratePerHour}/hr)
-            </MenuItem>
-          ))}
-        </TextField>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+          <TextField
+            select
+            label="Turf"
+            value={turfId}
+            onChange={(e) => setTurfId(e.target.value)}
+            helperText={turfs.length === 0 ? "No turfs yet — add one." : undefined}
+            fullWidth
+          >
+            {turfs.map((t) => (
+              <MenuItem key={t.id} value={t.id}>
+                {t.name} (₹{t.ratePerHour}/hr)
+              </MenuItem>
+            ))}
+          </TextField>
+          <Button
+            variant="outlined"
+            startIcon={<AddOutlinedIcon />}
+            onClick={() => setAddTurfOpen(true)}
+            sx={{ flexShrink: 0, mt: 0.5 }}
+          >
+            Add turf
+          </Button>
+        </Stack>
         <TextField
           label="Overs"
           type="number"
@@ -423,6 +441,7 @@ export default function CreateMatchForm({ onCreated }: { onCreated: (matchId: st
         onClose={() => setAddPlayerOpen(false)}
         onAdded={(id) => setRecentlyAdded((prev) => [id, ...prev])}
       />
+      <AddTurfDialog open={addTurfOpen} onClose={() => setAddTurfOpen(false)} onAdded={(id) => setTurfId(id)} />
     </Box>
   );
 }

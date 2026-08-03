@@ -76,12 +76,22 @@ export default function VerifyEmailPage() {
           </Button>
         </Box>
       </Paper>
-      <Snackbar open={notYetVerified} autoHideDuration={5000} onClose={() => setNotYetVerified(false)}>
+      <Snackbar
+        open={notYetVerified}
+        autoHideDuration={5000}
+        onClose={() => setNotYetVerified(false)}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
+      >
         <Alert severity="warning" variant="filled">
           Not verified yet — check your inbox (and spam folder).
         </Alert>
       </Snackbar>
-      <Snackbar open={resent} autoHideDuration={5000} onClose={() => setResent(false)}>
+      <Snackbar
+        open={resent}
+        autoHideDuration={5000}
+        onClose={() => setResent(false)}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
+      >
         <Alert severity="success" variant="filled">
           Verification email sent — check spam/junk if it doesn't show up.
         </Alert>

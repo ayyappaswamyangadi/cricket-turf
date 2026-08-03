@@ -8,6 +8,9 @@ import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/loading_overlay.dart';
 import '../../../../core/widgets/snack_bar_extensions.dart';
 import '../../../matches/presentation/providers/match_providers.dart';
+import '../../../players/domain/entities/player.dart';
+import '../../../players/presentation/providers/player_providers.dart';
+import '../../../players/presentation/widgets/complete_profile_dialog.dart';
 import '../../../teams/presentation/providers/team_providers.dart';
 
 /// Umpire taps through: toss winner -> bat or bowl. No typing. Recording
@@ -32,6 +35,24 @@ class _TossScreenState extends ConsumerState<TossScreen> {
   String? _decision; // "bat" | "bowl"
   bool _submitting = false;
   bool _flipping = false;
+  bool _profileCheckStarted = false;
+
+  // Defense-in-depth: a player who reaches this screen directly
+  // (bypassing MatchDetailScreen's "Start toss" gate) must still
+  // complete their profile before the match can be started.
+  Future<void> _ensureProfileComplete(Player player) async {
+    if (_profileCheckStarted) return;
+    _profileCheckStarted = true;
+    final completed = await showCompleteProfileDialog(context, ref, player);
+    if (!mounted) return;
+    if (!completed) {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(RouteNames.matchDetailPath(widget.matchId));
+      }
+    }
+  }
 
   Future<void> _flipCoin(String teamAId, String teamBId) async {
     if (_flipping) return;
@@ -84,6 +105,11 @@ class _TossScreenState extends ConsumerState<TossScreen> {
   @override
   Widget build(BuildContext context) {
     final matchAsync = ref.watch(matchProvider(widget.matchId));
+    final currentPlayer = ref.watch(currentPlayerProvider).valueOrNull;
+
+    if (currentPlayer != null && !currentPlayer.isProfileComplete && !_profileCheckStarted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ensureProfileComplete(currentPlayer));
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Toss')),

@@ -10,6 +10,7 @@ import '../../../auth/domain/entities/app_role.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../players/domain/entities/player.dart';
 import '../../../players/presentation/providers/player_providers.dart';
+import '../../../players/presentation/widgets/complete_profile_dialog.dart';
 import '../../../teams/presentation/providers/team_providers.dart';
 import '../../domain/entities/match.dart';
 import '../../domain/entities/match_result.dart';
@@ -61,6 +62,16 @@ class MatchDetailScreen extends ConsumerWidget {
       },
       err: (failure) => context.showSnack(failure.message),
     );
+  }
+
+  Future<void> _startToss(BuildContext context, WidgetRef ref, Match match) async {
+    final player = ref.read(currentPlayerProvider).valueOrNull;
+    if (player != null && !player.isProfileComplete) {
+      final completed = await showCompleteProfileDialog(context, ref, player);
+      if (!completed) return;
+    }
+    if (!context.mounted) return;
+    await context.push(RouteNames.tossPath(match.id));
   }
 
   Future<void> _transferUmpire(
@@ -196,7 +207,7 @@ class MatchDetailScreen extends ConsumerWidget {
               // unset).
               if (authUser != null && match.status == MatchStatus.scheduled)
                 FilledButton.icon(
-                  onPressed: () => context.push(RouteNames.tossPath(match.id)),
+                  onPressed: () => _startToss(context, ref, match),
                   icon: const Icon(Icons.sports_cricket),
                   label: const Text('Start toss'),
                 ),

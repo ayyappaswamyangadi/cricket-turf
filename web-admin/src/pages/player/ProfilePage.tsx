@@ -22,6 +22,7 @@ import { useCurrentPlayer } from "../../hooks/useCurrentPlayer";
 import { updateProfile, claimUsername, UsernameTakenError } from "../../hooks/usePlayerProfile";
 import { useAuth } from "../../hooks/useAuth";
 import { playerRoutes } from "../../routes";
+import ErrorSnackbar from "../../components/ErrorSnackbar";
 
 const usernamePattern = /^[a-zA-Z0-9_-]+$/;
 
@@ -124,7 +125,7 @@ export default function ProfilePage() {
   return (
     <Box sx={{ maxWidth: 520 }}>
       <Box component="form" onSubmit={handleSubmit} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        {error && <Alert severity="error">{error}</Alert>}
+        <ErrorSnackbar message={error} onClose={() => setError(null)} />
         <TextField label="Name" value={nameValue} onChange={(e) => setName(e.target.value)} />
         <TextField
           label="Username"
@@ -201,7 +202,12 @@ export default function ProfilePage() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={saved} autoHideDuration={4000} onClose={() => setSaved(false)}>
+      <Snackbar
+        open={saved}
+        autoHideDuration={4000}
+        onClose={() => setSaved(false)}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
+      >
         <Alert severity="success" variant="filled">
           Profile saved
         </Alert>

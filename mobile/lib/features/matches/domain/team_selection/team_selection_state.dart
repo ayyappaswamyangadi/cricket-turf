@@ -119,6 +119,11 @@ class TeamSelectionState {
       teamACaptainId != null &&
       teamBCaptainId != null;
 
+  /// Both sides must field the same number of players for the match to
+  /// be fair — checked separately from [isValid] so the UI can surface a
+  /// distinct "counts don't match" message rather than the generic one.
+  bool get hasEqualTeamSizes => teamAPlayerIds.length == teamBPlayerIds.length;
+
   static const Object _unset = _Unset();
 
   TeamSelectionState _copyWith({

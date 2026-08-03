@@ -312,7 +312,12 @@ export default function MatchesPage() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={snack != null} autoHideDuration={4000} onClose={() => setSnack(null)}>
+      <Snackbar
+        open={snack != null}
+        autoHideDuration={4000}
+        onClose={() => setSnack(null)}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
+      >
         <Alert severity={snack?.startsWith("Deleted") ? "success" : "error"} variant="filled">
           {snack}
         </Alert>

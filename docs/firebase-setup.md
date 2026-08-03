@@ -16,7 +16,7 @@ These steps must be done by you in the Firebase Console / CLI with your own Goog
 ## 3. Create Firestore
 
 1. Console → Build → **Firestore Database** → Create database.
-2. Choose **Production mode** (we ship our own security rules — see `firebase/firestore.rules`).
+2. Choose **Production mode** (we ship our own security rules — see `firebase/firestore.rules`)./
 3. Pick a region close to your players (e.g. `asia-south1` for India). **This cannot be changed later**, choose carefully.
 
 ## 4. Enable Storage
@@ -29,6 +29,7 @@ These steps must be done by you in the Firebase Console / CLI with your own Goog
 No separate "enable" step for Android — it's on by default once you register an Android app (step 6). The app already requests notification permission and registers device tokens on sign-in (`mobile/lib/features/notifications/data/fcm_client.dart`), and `mobile/ios/Runner/Info.plist` already declares the `remote-notification` background mode.
 
 iOS push additionally requires, once you're ready to test it:
+
 1. An Apple Developer Program account and an APNs key/certificate uploaded under Project Settings → Cloud Messaging → Apple app configuration.
 2. Opening `mobile/ios/Runner.xcworkspace` in Xcode and adding the **Push Notifications** capability (Signing & Capabilities tab) — this is the one piece we can't generate from a text editor, since it writes the `aps-environment` entitlement and re-signs the project file in a way that needs Xcode itself.
 
@@ -43,6 +44,7 @@ In Project Settings → General → "Add app":
 - **Web**: register the web-admin app → copy the `firebaseConfig` object into `web-admin/src/firebase.ts` (or `.env` variables it reads).
 
 **Preferred automated path** once the Flutter SDK is installed:
+
 ```bash
 dart pub global activate flutterfire_cli
 firebase login          # your Google account
@@ -51,10 +53,12 @@ flutterfire configure   # registers Android/iOS/web apps and generates firebase_
 ```
 
 Also run, from the repo root or `firebase/` directory:
+
 ```bash
 firebase login
 firebase use --add      # select the project you created in step 1
 ```
+
 so `firebase deploy` targets the right project.
 
 ## 7. Upgrade to the Blaze plan (needed for Cloud Functions)

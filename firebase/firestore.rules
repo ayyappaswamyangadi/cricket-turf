@@ -180,7 +180,10 @@ service cloud.firestore {
 
     match /turf/{turfId} {
       allow read: if isSignedIn();
-      allow write: if isAdmin();
+      // Any signed-in player can add a turf venue; only admins may edit
+      // rate/details or remove one.
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
     }
 
     match /payments/{paymentId} {

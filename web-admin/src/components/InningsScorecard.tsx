@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import {
-  Alert,
   Avatar,
   Box,
   Button,
@@ -16,7 +15,6 @@ import {
   Divider,
   FormControlLabel,
   MenuItem,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -30,6 +28,7 @@ import {
 import { useBalls } from "../hooks/useBalls";
 import { useCorrectDelivery } from "../hooks/useCorrectDelivery";
 import { useEditDeliveryPlayers } from "../hooks/useEditDeliveryPlayers";
+import ErrorSnackbar from "./ErrorSnackbar";
 import {
   battingScorecard,
   bowlingFigures,
@@ -526,11 +525,7 @@ export default function InningsScorecard({
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={error != null} autoHideDuration={5000} onClose={() => setError(null)}>
-        <Alert severity="error" variant="filled">
-          {error}
-        </Alert>
-      </Snackbar>
+      <ErrorSnackbar message={error} onClose={() => setError(null)} autoHideDuration={5000} />
     </Card>
   );
 }

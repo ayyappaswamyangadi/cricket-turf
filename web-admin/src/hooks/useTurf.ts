@@ -20,12 +20,13 @@ export function useTurfs() {
   }));
 
   const createTurf = async (input: { name: string; address?: string; ratePerHour: number }) => {
-    await addDoc(collection(db, "turf"), {
+    const ref = await addDoc(collection(db, "turf"), {
       name: input.name,
       address: input.address ?? null,
       ratePerHour: input.ratePerHour,
       createdAt: serverTimestamp(),
     });
+    return ref.id;
   };
 
   // Rate editing is the one turf-CRUD capability the mobile app doesn't

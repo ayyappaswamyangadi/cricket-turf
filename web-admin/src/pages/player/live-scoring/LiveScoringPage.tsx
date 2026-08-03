@@ -13,7 +13,6 @@ import {
   DialogTitle,
   IconButton,
   MenuItem,
-  Snackbar,
   Stack,
   TextField,
   Tooltip,
@@ -36,6 +35,7 @@ import OutcomeButtonGrid from "./OutcomeButtonGrid";
 import WicketDialog, { type WicketDialogResult } from "./WicketDialog";
 import RetireBatsmanDialog, { type RetireBatsmanDialogResult } from "./RetireBatsmanDialog";
 import CurrentOverStrip from "./CurrentOverStrip";
+import ErrorSnackbar from "../../../components/ErrorSnackbar";
 
 /** Web port of mobile's live_scoring_screen.dart — same step machine
  * (openers -> [new bowler each over] -> scoring board -> innings
@@ -110,7 +110,7 @@ function PausedStep({ matchId, isAdmin }: { matchId: string; isAdmin: boolean })
       <Alert severity="error">
         This match has been running for over an hour and has been paused. Ask admin to restart the match.
       </Alert>
-      {error && <Alert severity="error">{error}</Alert>}
+      <ErrorSnackbar message={error} onClose={() => setError(null)} />
       {isAdmin && (
         <Button variant="contained" size="large" disabled={restarting} onClick={handleRestart}>
           {restarting ? <CircularProgress size={20} /> : "Restart match"}
@@ -144,7 +144,7 @@ function OpenersStep({ live, byId }: { live: LiveScoring; byId: Map<string, Play
   return (
     <Box sx={{ maxWidth: 480, mx: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
       <Typography variant="h5">Opening batsmen</Typography>
-      {error && <Alert severity="error">{error}</Alert>}
+      <ErrorSnackbar message={error} onClose={() => setError(null)} />
       <TextField select label="On strike" value={striker} onChange={(e) => setStriker(e.target.value)}>
         {battingPlayers
           .filter((p) => p.id !== nonStriker)
@@ -641,11 +641,7 @@ function ScoringBoard({
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={error != null} autoHideDuration={5000} onClose={() => setError(null)}>
-        <Alert severity="error" variant="filled">
-          {error}
-        </Alert>
-      </Snackbar>
+      <ErrorSnackbar message={error} onClose={() => setError(null)} autoHideDuration={5000} />
     </Box>
   );
 }

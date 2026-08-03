@@ -13,6 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useAuth } from "../hooks/useAuth";
+import ErrorSnackbar from "../components/ErrorSnackbar";
 
 type SignInMode = "password" | "otp";
 
@@ -102,11 +103,7 @@ export default function LoginPage() {
           <ToggleButton value="otp">Email code</ToggleButton>
         </ToggleButtonGroup>
 
-        {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {error}
-          </Alert>
-        )}
+        <ErrorSnackbar message={error} onClose={() => setError(null)} />
 
         {mode === "password" ? (
           <Box component="form" onSubmit={handlePasswordSubmit} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>

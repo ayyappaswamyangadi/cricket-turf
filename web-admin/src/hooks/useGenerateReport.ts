@@ -35,5 +35,5 @@ export function useGenerateReport() {
     }
   };
 
-  return { generate, loading, error };
+  return { generate, loading, error, clearError: () => setError(null) };
 }
