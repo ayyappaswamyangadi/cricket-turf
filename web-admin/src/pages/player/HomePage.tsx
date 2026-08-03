@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutlineOutlined";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import { useAuth } from "../../hooks/useAuth";
 import { useMatches } from "../../hooks/useMatches";
 import { usePlayers } from "../../hooks/usePlayers";
 import { useStatistics } from "../../hooks/useStatistics";
@@ -46,19 +47,27 @@ function MatchCard({ match, live }: { match: Match; live?: boolean }) {
 }
 
 /** Live match banner, upcoming/recent match, top performers, and a
- * leaderboard preview — mirrors mobile's home_screen.dart. */
+ * leaderboard preview — mirrors mobile's home_screen.dart. PlayerLayout
+ * already redirects admins away from this route, so every viewer here is
+ * a non-admin — only matches they're a player or the assigned umpire in
+ * should ever surface. */
 export default function HomePage() {
   const navigate = useNavigate();
   const { data: matches, loading } = useMatches();
   const { data: players } = usePlayers();
   const { data: stats } = useStatistics("overall");
+  const { user } = useAuth();
   const nameOf = nameLookup(players);
 
   if (loading) return null;
 
-  const live = matches.filter((m) => isLive(m) || isPaused(m));
-  const upcoming = matches.filter(isUpcoming);
-  const recent = matches.filter(isCompleted);
+  const myMatches = user
+    ? matches.filter((m) => m.playerIds.includes(user.uid) || m.umpireId === user.uid)
+    : matches;
+
+  const live = myMatches.filter((m) => isLive(m) || isPaused(m));
+  const upcoming = myMatches.filter(isUpcoming);
+  const recent = myMatches.filter(isCompleted);
 
   const topScorer = stats?.mostRuns?.[0];
   const topBowler = stats?.mostWickets?.[0];

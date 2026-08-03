@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_overlay.dart';
+import '../../../auth/domain/entities/app_role.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../matches/domain/entities/match.dart';
 import '../../../matches/presentation/providers/match_providers.dart';
 import '../../../notifications/presentation/providers/notification_providers.dart';
@@ -24,6 +26,8 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notificationCount = ref.watch(unreadNotificationCountProvider);
     final matchesAsync = ref.watch(allMatchesProvider);
+    final authUser = ref.watch(authStateProvider).valueOrNull;
+    final isAdmin = authUser?.role == AppRole.admin;
 
     return Scaffold(
       appBar: AppBar(
@@ -43,7 +47,18 @@ class HomeScreen extends ConsumerWidget {
       body: matchesAsync.when(
         loading: () => const LoadingOverlay(),
         error: (e, _) => ErrorState(message: '$e'),
-        data: (matches) {
+        data: (allMatches) {
+          // Non-admins only ever see matches they're actually part of (as
+          // a player or the assigned umpire); admins see everything.
+          final matches = isAdmin || authUser == null
+              ? allMatches
+              : allMatches
+                  .where(
+                    (m) =>
+                        m.playerIds.contains(authUser.uid) ||
+                        m.umpireId == authUser.uid,
+                  )
+                  .toList();
           final live = matches.where((m) => m.isLive).toList();
           final upcoming = matches.where((m) => m.isUpcoming).toList();
           final recent = matches.where((m) => m.isCompleted).toList();

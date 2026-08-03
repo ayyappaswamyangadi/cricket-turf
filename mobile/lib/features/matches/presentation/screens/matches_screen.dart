@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/loading_overlay.dart';
+import '../../../auth/domain/entities/app_role.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../domain/entities/match.dart';
 import '../../domain/entities/match_status.dart';
 import '../providers/match_providers.dart';
@@ -37,9 +39,14 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
         .toList();
   }
 
+  bool _includesViewer(Match m, String uid) =>
+      m.playerIds.contains(uid) || m.umpireId == uid;
+
   @override
   Widget build(BuildContext context) {
     final matchesAsync = ref.watch(allMatchesProvider);
+    final authUser = ref.watch(authStateProvider).valueOrNull;
+    final isAdmin = authUser?.role == AppRole.admin;
 
     return Scaffold(
       appBar: AppBar(
@@ -79,7 +86,14 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
         loading: () => const LoadingOverlay(),
         error: (e, _) => ErrorState(message: '$e'),
         data: (allMatches) {
-          final matches = _filtered(allMatches);
+          // Non-admins only ever see matches they're actually part of
+          // (as a player or the assigned umpire); admins see everything.
+          final visibleMatches = isAdmin || authUser == null
+              ? allMatches
+              : allMatches
+                  .where((m) => _includesViewer(m, authUser.uid))
+                  .toList();
+          final matches = _filtered(visibleMatches);
           if (matches.isEmpty) {
             return EmptyState(
               message: _query.isNotEmpty
@@ -97,10 +111,18 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
           return ListView(
             padding: const EdgeInsets.symmetric(vertical: 8),
             children: [
-              if (live.isNotEmpty) ..._section(context, 'Live', live),
+              if (live.isNotEmpty)
+                ..._section(context, 'Live', live, isAdmin, authUser?.uid),
               if (upcoming.isNotEmpty)
-                ..._section(context, 'Upcoming', upcoming),
-              if (past.isNotEmpty) ..._section(context, 'Past', past),
+                ..._section(
+                  context,
+                  'Upcoming',
+                  upcoming,
+                  isAdmin,
+                  authUser?.uid,
+                ),
+              if (past.isNotEmpty)
+                ..._section(context, 'Past', past, isAdmin, authUser?.uid),
             ],
           );
         },
@@ -108,21 +130,39 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
     );
   }
 
-  List<Widget> _section(BuildContext context, String title, List<Match> matches) {
+  List<Widget> _section(
+    BuildContext context,
+    String title,
+    List<Match> matches,
+    bool isAdmin,
+    String? viewerUid,
+  ) {
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
         child: Text(title, style: Theme.of(context).textTheme.titleSmall),
       ),
-      ...matches.map((m) => _MatchTile(match: m)),
+      ...matches.map(
+        (m) => _MatchTile(
+          match: m,
+          viewerIncluded: isAdmin && viewerUid != null
+              ? _includesViewer(m, viewerUid)
+              : null,
+        ),
+      ),
     ];
   }
 }
 
 class _MatchTile extends StatelessWidget {
-  const _MatchTile({required this.match});
+  const _MatchTile({required this.match, this.viewerIncluded});
 
   final Match match;
+
+  /// Whether the signed-in admin is themselves a player/umpire in this
+  /// match — null when the viewer isn't an admin, since non-admins only
+  /// ever see matches they're already part of.
+  final bool? viewerIncluded;
 
   Color _statusColor(BuildContext context, MatchStatus status) {
     final scheme = Theme.of(context).colorScheme;
@@ -147,9 +187,20 @@ class _MatchTile extends StatelessWidget {
       subtitle: Text(
         '${match.venue} • ${DateFormat.yMMMd().format(match.date)} • ${match.overs} overs',
       ),
-      trailing: Text(
-        match.status.label,
-        style: TextStyle(color: _statusColor(context, match.status)),
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            match.status.label,
+            style: TextStyle(color: _statusColor(context, match.status)),
+          ),
+          if (viewerIncluded != null)
+            Text(
+              viewerIncluded! ? "You're in" : 'Not in this match',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
       ),
       onTap: () => context.push(RouteNames.matchDetailPath(match.id)),
     );

@@ -30,6 +30,7 @@ import SearchIcon from "@mui/icons-material/SearchOutlined";
 import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import AddIcon from "@mui/icons-material/AddOutlined";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth";
 import { useMatches } from "../hooks/useMatches";
 import { useDeleteMatch } from "../hooks/useDeleteMatch";
 import { usePlayers } from "../hooks/usePlayers";
@@ -61,6 +62,7 @@ const statusOptions: { value: MatchStatus | "all"; label: string }[] = [
 export default function MatchesPage() {
   const { data: matches, loading } = useMatches();
   const { data: players } = usePlayers();
+  const { user } = useAuth();
   const deleteMatches = useDeleteMatch();
   const navigate = useNavigate();
   const umpireName = useMemo(() => nameLookup(players), [players]);
@@ -198,6 +200,7 @@ export default function MatchesPage() {
               <TableCell>Date {DATE_FORMAT_HINT}</TableCell>
               <TableCell>Overs</TableCell>
               <TableCell>Umpire</TableCell>
+              <TableCell>You</TableCell>
               <TableCell>Status</TableCell>
               <TableCell>Result</TableCell>
               <TableCell>Created {DATE_FORMAT_HINT}</TableCell>
@@ -244,6 +247,16 @@ export default function MatchesPage() {
                   >
                     {umpireName(m.umpireId) || "—"}
                   </TableCell>
+                  <TableCell
+                    onClick={() => navigate(`/admin/matches/${m.id}`)}
+                    sx={{ cursor: "pointer" }}
+                  >
+                    {user && (m.playerIds.includes(user.uid) || m.umpireId === user.uid) ? (
+                      <Chip label="You're in" color="success" size="small" variant="outlined" />
+                    ) : (
+                      "—"
+                    )}
+                  </TableCell>
                   <TableCell onClick={() => navigate(`/admin/matches/${m.id}`)} sx={{ cursor: "pointer" }}>
                     <Chip
                       label={m.status.replace("_", " ")}
@@ -267,7 +280,7 @@ export default function MatchesPage() {
               ))}
             {!loading && filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={9}>
+                <TableCell colSpan={10}>
                   <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
                     No matches match this filter.
                   </Typography>
