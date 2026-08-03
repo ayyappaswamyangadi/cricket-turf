@@ -188,17 +188,13 @@ class MatchDetailScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 24),
-              // Matches created since the umpire-at-openers-step change
-              // have no umpire yet (match.umpireId == '' — see
-              // Match.fromMap) — firestore.rules lets anyone signed in
-              // record their toss, so show the button to everyone. Older
-              // matches still carry a pre-assigned umpireId from the old
-              // creation flow, and the rules still lock those to that
-              // umpire/admin — so this button must match, or it'd
-              // dead-end in a permission-denied for anyone else.
-              if (authUser != null &&
-                  match.status == MatchStatus.scheduled &&
-                  (match.umpireId.isEmpty || canScore))
+              // Umpire is picked later, at the openers step in live
+              // scoring — not before the toss — so starting the toss
+              // isn't gated on umpireId at all; any signed-in user can
+              // start it for a scheduled match (firestore.rules lets
+              // anyone signed in record the toss while umpireId is
+              // unset).
+              if (authUser != null && match.status == MatchStatus.scheduled)
                 FilledButton.icon(
                   onPressed: () => context.push(RouteNames.tossPath(match.id)),
                   icon: const Icon(Icons.sports_cricket),
