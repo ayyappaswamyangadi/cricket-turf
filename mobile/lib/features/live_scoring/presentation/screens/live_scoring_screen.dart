@@ -264,7 +264,6 @@ class _OpenersStep extends ConsumerStatefulWidget {
 class _OpenersStepState extends ConsumerState<_OpenersStep> {
   String? _striker;
   String? _nonStriker;
-  String? _umpire;
   bool _submitting = false;
 
   @override
@@ -274,31 +273,25 @@ class _OpenersStepState extends ConsumerState<_OpenersStep> {
         .whereType<Player>()
         .toList();
     final match = ref.watch(matchProvider(widget.matchId)).valueOrNull;
-    // Umpire is picked exactly once, here, at whichever openers step gets
+    // Umpire is assigned exactly once, here, at whichever openers step gets
     // there first (innings 1 normally) — see firestore.rules' matches
     // update rule for why this is only possible while umpireId is null.
     // Match.fromMap turns Firestore's null umpireId into '' (its
     // not-yet-assigned sentinel — see that constructor), so check against
-    // that, not null.
+    // that, not null. Whoever confirms openers becomes the umpire
+    // automatically — no manual picker, so anyone can start scoring a
+    // match without a pre-assignment step blocking them.
     final needsUmpire = match != null && match.umpireId.isEmpty;
-    if (needsUmpire && _umpire == null) {
-      final currentUid = ref.read(authStateProvider).valueOrNull?.uid;
-      if (currentUid != null && widget.playersById.containsKey(currentUid)) {
-        _umpire = currentUid;
-      }
-    }
-    final eligibleUmpires = widget.playersById.values.where((p) => !p.isGuest).toList();
 
     Future<void> confirm() async {
       if (_striker == null || _nonStriker == null) return;
-      if (needsUmpire && _umpire == null) return;
       setState(() => _submitting = true);
       if (needsUmpire) {
         final currentUid = ref.read(authStateProvider).valueOrNull?.uid;
         if (currentUid == null) return;
         final result = await ref.read(matchRepositoryProvider).transferUmpire(
               matchId: widget.matchId,
-              newUmpireId: _umpire!,
+              newUmpireId: currentUid,
               transferredBy: currentUid,
               isInitial: true,
             );
@@ -322,17 +315,6 @@ class _OpenersStepState extends ConsumerState<_OpenersStep> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (needsUmpire) ...[
-            Text('Umpire', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 16),
-            _PlayerDropdown(
-              label: 'Umpiring this match',
-              players: eligibleUmpires,
-              value: _umpire,
-              onChanged: (id) => setState(() => _umpire = id),
-            ),
-            const SizedBox(height: 24),
-          ],
           Text('Opening batsmen', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 16),
           _PlayerDropdown(
@@ -350,13 +332,9 @@ class _OpenersStepState extends ConsumerState<_OpenersStep> {
           ),
           const Spacer(),
           FilledButton(
-            onPressed:
-                (_striker != null &&
-                        _nonStriker != null &&
-                        (!needsUmpire || _umpire != null) &&
-                        !_submitting)
-                    ? confirm
-                    : null,
+            onPressed: (_striker != null && _nonStriker != null && !_submitting)
+                ? confirm
+                : null,
             child: _submitting
                 ? const SizedBox(
                     height: 20,
